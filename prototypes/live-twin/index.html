@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>expression capture</title>
+  <style>
+    :root {
+      --bg: #101014;
+      --panel: #1a1a21;
+      --text: #e8e8ea;
+      --dim: #8b8b94;
+      --accent: #ffd23f; /* capture flash + active state */
+    }
+    * { box-sizing: border-box; margin: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      padding: 24px;
+    }
+
+    /* ---- stages: camera + avatar side by side ---- */
+    .stages {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 16px;
+      width: min(920px, 100%);
+    }
+
+    /* ---- stage: video + landmark overlay stacked ---- */
+    .stage {
+      position: relative;
+      flex: 1 1 420px;
+      max-width: 640px;
+      aspect-ratio: 4 / 3;
+      background: var(--panel);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .stage video,
+    .stage canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transform: scaleX(-1); /* mirror, so it behaves like a mirror */
+    }
+
+    /* ---- avatar panel ---- */
+    .avatar-stage {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--panel);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    #avatar {
+      width: 256px;  /* 64x64 grid at exactly 4x — integer scale = crisp */
+      height: 256px;
+      image-rendering: pixelated;
+      background: #26262e;
+      border-radius: 4px;
+      transition: opacity 0.3s;
+    }
+    #avatar.dim { opacity: 0.25; }
+    .avatar-stage .caption {
+      font-size: 11px;
+      color: var(--dim);
+    }
+
+    /* ---- status bar ---- */
+    .status {
+      width: min(640px, 100%);
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 10px 14px;
+      background: var(--panel);
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    .status .label { color: var(--dim); }
+    #currentExpression {
+      color: var(--accent);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+    }
+
+    /* ---- hud: one bar per signal, tick = threshold ---- */
+    .hud {
+      width: min(640px, 100%);
+      background: var(--panel);
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 20px;
+      transition: opacity 0.3s;
+    }
+    .hud.dim { opacity: 0.3; }
+    .hud-row {
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+    }
+    .hud-label { color: var(--dim); }
+    .hud-track {
+      position: relative;
+      height: 8px;
+      background: #26262e;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .hud-fill {
+      height: 100%;
+      width: 0%;
+      background: #4a4a56;
+      border-radius: 4px;
+      transition: width 60ms linear;
+    }
+    .hud-fill.hot { background: var(--accent); }
+    .hud-tick {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 66.7%; /* threshold sits at 1.0 of a 1.5 scale */
+      width: 1px;
+      background: var(--text);
+      opacity: 0.4;
+    }
+    @media (max-width: 520px) {
+      .hud { grid-template-columns: 1fr; }
+    }
+
+    /* ---- sprite editor ---- */
+    .editor-panel {
+      width: min(960px, 100%);
+      background: var(--panel);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 12px;
+    }
+    .editor-panel summary {
+      cursor: pointer;
+      color: var(--dim);
+      user-select: none;
+    }
+    .ed-controls {
+      display: flex;
+      gap: 8px;
+      margin: 12px 0;
+      flex-wrap: wrap;
+    }
+    .ed-controls select,
+    .ed-controls button {
+      background: #26262e;
+      color: var(--text);
+      border: 1px solid #3a3a44;
+      border-radius: 4px;
+      padding: 4px 8px;
+      font-family: inherit;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .ed-hairtools {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .ed-hairtools button {
+      background: #26262e;
+      color: var(--text);
+      border: 1px solid #3a3a44;
+      border-radius: 4px;
+      padding: 3px 8px;
+      font-family: inherit;
+      font-size: 10px;
+      cursor: pointer;
+    }
+    .ed-hairtools button.sel {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .ed-paletterow {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 8px 0 2px;
+      font-size: 11px;
+      color: var(--dim);
+      flex-wrap: wrap;
+    }
+    .ed-pswatches { display: flex; gap: 8px; flex-wrap: wrap; }
+    .ed-pswatch {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+    .ed-pswatch input[type="color"] {
+      width: 22px; height: 22px;
+      border: 1px solid #3a3a44;
+      border-radius: 4px;
+      background: none;
+      cursor: pointer;
+      padding: 0;
+    }
+    .ed-pswatch span { font-size: 10px; color: var(--dim); }
+    .ed-toggles {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+      margin: 10px 0 2px;
+      color: var(--dim);
+      font-size: 11px;
+    }
+    .ed-toggles label { cursor: pointer; }
+    .ed-layout {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      margin-top: 12px;
+    }
+    .ed-matrix {
+      display: grid;
+      grid-template-columns: repeat(5, 42px);
+      gap: 3px;
+    }
+    .ed-mcell {
+      padding: 1px;
+      background: #26262e;
+      border: 1px solid #3a3a44;
+      border-radius: 4px;
+      cursor: pointer;
+      line-height: 0;
+    }
+    .ed-mcell canvas { width: 38px; height: 38px; }
+    .ed-mcell.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .ed-mcell.live {
+      border-color: var(--accent);
+      background: #4a3d16;
+      box-shadow: 0 0 0 2px var(--accent), 0 0 10px rgba(255, 210, 63, 0.5);
+    }
+    .ed-matrixwrap { flex: 0 0 auto; }
+    .ed-live {
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--accent);
+      text-align: center;
+      letter-spacing: 0.06em;
+    }
+
+    /* ---- visual sprite browser (replaces the dropdown) ---- */
+    .ed-browser {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+      max-height: 168px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .ed-bgroup { display: flex; flex-direction: column; gap: 4px; }
+    .ed-bhead {
+      color: var(--dim);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .ed-bthumbs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ed-thumb {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      background: #26262e;
+      border: 1px solid #3a3a44;
+      border-radius: 5px;
+      padding: 5px 6px;
+      cursor: pointer;
+      min-width: 40px;
+    }
+    .ed-thumb canvas {
+      image-rendering: pixelated;
+      background: #1a1a21;
+      border-radius: 2px;
+    }
+    .ed-thumb span { font-size: 9px; color: var(--dim); }
+    .ed-thumb.sel {
+      border-color: var(--accent);
+      background: #2e2a1e;
+    }
+    .ed-thumb.sel span { color: var(--accent); }
+    .ed-headpick {
+      position: relative;
+      width: 130px;
+      height: 130px;
+      background: #26262e;
+      border: 1px solid #3a3a44;
+      border-radius: 6px;
+      flex: 0 0 auto;
+    }
+    .ed-headpick canvas { width: 100%; height: 100%; }
+    .ed-hot {
+      position: absolute;
+      background: transparent;
+      border: 1px dashed transparent;
+      border-radius: 4px;
+      cursor: pointer;
+      padding: 0;
+    }
+    .ed-hot:hover { border-color: var(--accent); }
+    .ed-spritepanel { flex: 1 1 260px; }
+    .ed-status {
+      color: var(--accent);
+      font-size: 11px;
+      margin-top: 10px;
+      min-height: 14px;
+    }
+    .ed-picker {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .ed-swatch {
+      width: 22px;
+      height: 22px;
+      border: 1px solid #3a3a44;
+      border-radius: 4px;
+      cursor: pointer;
+      padding: 0;
+    }
+    .ed-swatch.erase {
+      background:
+        repeating-conic-gradient(#3a3a44 0 25%, transparent 0 50%) 0 0 / 8px 8px !important;
+    }
+    .ed-swatch.active {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    .ed-grid {
+      display: grid;
+      gap: 2px;
+      width: max-content;
+    }
+    .ed-cell {
+      width: 18px;
+      height: 18px;
+      border: 1px solid #3a3a44;
+      border-radius: 2px;
+      padding: 0;
+      font-size: 9px;
+      font-family: inherit;
+      color: rgba(255, 255, 255, 0.35);
+      cursor: pointer;
+      background: transparent;
+    }
+    .ed-legend {
+      color: var(--dim);
+      margin-top: 10px;
+      font-size: 10px;
+    }
+
+    /* ---- gallery ---- */
+    .gallery {
+      width: min(640px, 100%);
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      gap: 10px;
+    }
+    .gallery:empty::after {
+      content: "captures land here — make a face";
+      color: var(--dim);
+      font-size: 13px;
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 24px 0;
+    }
+    .shot {
+      background: var(--panel);
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .shot img { width: 100%; display: block; }
+    .shot .meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      font-size: 11px;
+      color: var(--dim);
+    }
+    .shot a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+
+  <div class="stages">
+    <div class="stage">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="overlay"></canvas>
+    </div>
+    <div class="avatar-stage">
+      <canvas id="avatar"></canvas>
+      <span class="caption">pixel twin</span>
+    </div>
+  </div>
+
+  <div class="status">
+    <span class="label">detected:</span>
+    <span id="currentExpression">—</span>
+    <span class="label" id="fps">0 fps</span>
+  </div>
+
+  <div class="hud dim" id="hud"></div>
+
+  <details class="editor-panel" open>
+    <summary>sprite editor</summary>
+    <div id="editor"></div>
+  </details>
+
+  <div class="gallery" id="gallery"></div>
+
+  <!-- MediaPipe Tasks API is imported dynamically inside tracker.js -->
+
+  <!-- ours, in dependency order -->
+  <script src="tracker.js?v=8"></script>
+  <script src="expressions.js?v=8"></script>
+  <script src="capture.js?v=8"></script>
+  <script src="hud.js?v=8"></script>
+  <script src="sprites.js?v=8"></script>
+  <script src="palette.js?v=8"></script>
+  <script src="avatar.js?v=8"></script>
+  <script src="editor.js?v=8"></script>
+  <script src="main.js?v=8"></script>
+
+</body>
+</html>

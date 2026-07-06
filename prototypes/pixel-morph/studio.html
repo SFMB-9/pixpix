@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>morph studio</title>
+  <style>
+    :root {
+      --bg:#101014; --panel:#1a1a21; --text:#e8e8ea; --dim:#8b8b94;
+      --accent:#ffd23f; --line:#3a3a44;
+    }
+    *{box-sizing:border-box;margin:0}
+    body{background:var(--bg);color:var(--text);font-family:ui-monospace,Menlo,Consolas,monospace;padding:18px;display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start}
+    h1{font-size:15px}
+    .sub{color:var(--dim);font-size:11px;margin:2px 0 12px}
+    .col{display:flex;flex-direction:column;gap:12px}
+    button,select{background:#26262e;color:var(--text);border:1px solid var(--line);border-radius:5px;padding:5px 9px;font-family:inherit;font-size:11px;cursor:pointer}
+    button.active{border-color:var(--accent);color:var(--accent)}
+    .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+    label.chk{font-size:11px;color:var(--dim);display:flex;gap:4px;align-items:center;cursor:pointer}
+
+    /* painter */
+    .paint-scroll{width:512px;height:512px;overflow:auto;background:#0c0c10;border-radius:8px;
+      display:flex;align-items:center;justify-content:center;border:1px solid var(--line)}
+    .paint-wrap{position:relative;flex:0 0 auto;
+      background-image:linear-gradient(45deg,#181820 25%,transparent 25%),linear-gradient(-45deg,#181820 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#181820 75%),linear-gradient(-45deg,transparent 75%,#181820 75%);
+      background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0}
+    #paint,#tag{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+    #tag{cursor:crosshair}
+
+    .toolbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:var(--panel);padding:8px;border-radius:8px}
+    .tool{width:32px;height:32px;display:flex;align-items:center;justify-content:center;font-size:15px;background:#26262e;border:1px solid var(--line);border-radius:6px;cursor:pointer;color:var(--text)}
+    .tool.active{border-color:var(--accent);color:var(--accent);background:#2e2a1e}
+    .zoomctl{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--dim)}
+    .divider{width:1px;height:24px;background:var(--line);margin:0 2px}
+
+    .palette-panel{background:var(--panel);padding:10px;border-radius:8px;display:flex;flex-direction:column;gap:8px}
+    .swatches{display:flex;gap:5px;flex-wrap:wrap}
+    .sw{width:26px;height:26px;border:1px solid var(--line);border-radius:5px;cursor:pointer;padding:0;position:relative}
+    .sw.active{outline:2px solid var(--accent);outline-offset:1px}
+    .sw.add{display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:16px}
+    .picker-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .picker-row input[type=color]{width:40px;height:32px;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer;padding:0}
+    .cur-color{width:32px;height:32px;border-radius:6px;border:1px solid var(--line)}
+    .hexin{width:80px;background:#26262e;color:var(--text);border:1px solid var(--line);border-radius:5px;padding:5px;font-family:inherit;font-size:11px}
+
+    /* tiles */
+    .tiles{display:grid;grid-template-columns:repeat(5,64px);gap:4px;background:var(--panel);padding:8px;border-radius:8px}
+    .tile{width:64px;height:64px;border:1px solid var(--line);border-radius:4px;position:relative;background:#0c0c10}
+    .tile canvas{width:100%;height:100%;image-rendering:pixelated}
+    .tile.sel{border-color:var(--accent)}
+    .tile.locked{opacity:0.55}
+    .tile.locked::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent,transparent 5px,rgba(120,200,255,0.08) 5px,rgba(120,200,255,0.08) 10px);pointer-events:none;border-radius:4px}
+    .paint-wrap.locked::after{content:"🔒 mirror-locked — edit the source pose";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(16,16,20,0.55);color:var(--accent);font-size:12px;border-radius:8px;pointer-events:none}
+    .tile .t{position:absolute;bottom:1px;left:2px;font-size:7px;color:var(--dim)}
+    .tile .warn{position:absolute;top:1px;right:2px;font-size:8px;color:#e0a040}
+
+    /* morph pad */
+    .pad{position:relative;width:260px;height:180px;background:var(--panel);border:1px solid var(--line);border-radius:8px;cursor:crosshair}
+    .pad .dot{position:absolute;width:10px;height:10px;border-radius:50%;background:var(--accent);transform:translate(-50%,-50%);pointer-events:none}
+    .pad .node{position:absolute;width:5px;height:5px;border-radius:50%;background:#556;transform:translate(-50%,-50%)}
+    .out-wrap{width:256px;height:256px;background:#0c0c10;border-radius:8px}
+    #morphOut{width:256px;height:256px;image-rendering:pixelated}
+
+    .hint{font-size:11px;color:var(--dim);max-width:280px;line-height:1.5}
+    .tag-picker{max-height:150px;overflow-y:auto;font-size:10px;background:var(--panel);border-radius:6px;padding:6px;width:200px}
+    .tag-picker div{padding:2px 4px;cursor:pointer;border-radius:3px}
+    .tag-picker div:hover{background:#26262e}
+    .tag-picker div.done{color:#40c060}
+    .tag-picker div.sel{background:#2e2a1e;color:var(--accent)}
+  </style>
+</head>
+<body>
+
+  <div class="col">
+    <div><h1>morph studio</h1><div class="sub">paint 15 poses · tag control pixels · morph continuously</div></div>
+
+    <div class="row">
+      <select id="poseSel"></select>
+      <button id="modePaint" class="active">paint</button>
+      <button id="modeTag">tag points</button>
+      <span id="brushSize" style="color:var(--dim);font-size:11px"></span>
+    </div>
+
+    <div class="row" style="border-top:1px solid var(--line);padding-top:8px">
+      <label class="chk"><input type="checkbox" id="mirrorLock"/> mirror lock (live)</label>
+      <button id="bakePts">bake mirror: points</button>
+      <button id="bakePix">bake mirror: pixels</button>
+      <button id="bakeBoth">bake both</button>
+      <span id="mirrorMsg" style="color:var(--dim);font-size:10px"></span>
+    </div>
+
+    <div class="row" style="border-top:1px solid var(--line);padding-top:8px">
+      <button id="expBundle">export .avatar</button>
+      <button id="expSplit">export png+json</button>
+      <button id="impBundle">import .avatar</button>
+      <button id="impAtlas">import atlas png</button>
+      <button id="impPoints">import points json</button>
+      <span id="ioMsg" style="color:var(--dim);font-size:10px"></span>
+      <input type="file" id="fileBundle" accept=".json,application/json" hidden />
+      <input type="file" id="fileAtlas" accept="image/png" hidden />
+      <input type="file" id="filePoints" accept=".json,application/json" hidden />
+    </div>
+
+    <div class="toolbar">
+      <div class="tool active" id="toolBrush" title="brush (B)">✏️</div>
+      <div class="tool" id="toolErase" title="erase (E)">🩹</div>
+      <div class="tool" id="toolEyedrop" title="pick color (I)">💧</div>
+      <div class="tool" id="toolFill" title="fill (F)">🪣</div>
+      <div class="divider"></div>
+      <div class="tool" id="toolTag" title="tag points (T)">🎯</div>
+      <div class="divider"></div>
+      <div class="zoomctl">
+        <button id="zoomOut" class="tool" style="font-size:16px">−</button>
+        <span id="zoomLabel">4×</span>
+        <button id="zoomIn" class="tool" style="font-size:16px">+</button>
+      </div>
+      <div class="divider"></div>
+      <button id="undoBtn" class="tool" title="undo (Ctrl+Z)">↶</button>
+    </div>
+
+    <div class="paint-scroll" id="paintScroll">
+      <div class="paint-wrap" id="paintWrap">
+        <canvas id="paint" width="128" height="128"></canvas>
+        <canvas id="tag" width="128" height="128"></canvas>
+      </div>
+    </div>
+
+    <div class="palette-panel">
+      <div class="picker-row">
+        <div class="cur-color" id="curColor"></div>
+        <input type="color" id="colorPick" value="#282019" />
+        <input type="text" id="hexInput" class="hexin" value="#282019" />
+      </div>
+      <div class="swatches" id="swatches"></div>
+    </div>
+
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="showTags" checked/> show tags</label>
+      <button id="clearPose">clear pixels</button>
+      <button id="saveBtn">save</button>
+      <span id="saveMsg" style="color:var(--dim);font-size:10px"></span>
+    </div>
+    <div class="tag-picker" id="tagPicker"></div>
+  </div>
+
+  <div class="col">
+    <div class="sub">pose tiles — click to edit (⚠ = not fully tagged)</div>
+    <div class="tiles" id="tiles"></div>
+
+    <div class="sub" style="margin-top:8px">morph pad — drag to blend across poses</div>
+    <div class="pad" id="pad"><div class="dot" id="padDot"></div></div>
+
+    <div class="out-wrap"><canvas id="morphOut" width="128" height="128"></canvas></div>
+    <div class="hint">The pad's X axis is yaw (profile→center→profile), Y is
+      pitch (up→mid→down). Drag anywhere to morph continuously between the
+      surrounding poses. Only fully-tagged poses participate in the blend.</div>
+  </div>
+
+  <script src="facerig.js"></script>
+  <script src="morphstore.js"></script>
+  <script src="morphengine.js"></script>
+  <script src="avatario.js"></script>
+  <script>
+  (() => {
+    const RES = 128;
+    const paint = document.getElementById("paint");
+    const pctx = paint.getContext("2d");
+    const tag = document.getElementById("tag");
+    const tctx = tag.getContext("2d");
+    const paintWrap = document.getElementById("paintWrap");
+    let curId = Store.POSE_IDS[6]; // c_m center-mid
+    let mode = "paint";           // paint | tag
+    let tool = "brush";           // brush | erase | eyedrop | fill
+    let brush = [40,30,25,255];
+    let painting = false;
+    let selTag = 0;
+    let showTags = true;
+    let zoom = 4;                 // display scale; internal stays 128
+
+    // ---- zoom ----
+    function applyZoom() {
+      const px = RES * zoom;
+      paintWrap.style.width = px + "px";
+      paintWrap.style.height = px + "px";
+      document.getElementById("zoomLabel").textContent = zoom + "×";
+    }
+    document.getElementById("zoomIn").onclick = () => { zoom = Math.min(10, zoom + 1); applyZoom(); };
+    document.getElementById("zoomOut").onclick = () => { zoom = Math.max(2, zoom - 1); applyZoom(); };
+
+    // ---- editable palette (starts with sensible defaults) ----
+    let palette = [
+      [40,30,25,255],[90,65,50,255],[210,170,140,255],[170,120,95,255],
+      [245,240,235,255],[30,20,18,255],[180,100,95,255],
+    ];
+    const rgbaCss = (c) => c[3]===0 ? "transparent" : `rgba(${c[0]},${c[1]},${c[2]},${c[3]/255})`;
+    const toHex = (c) => "#" + c.slice(0,3).map(v=>v.toString(16).padStart(2,"0")).join("");
+    const fromHex = (h) => [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16),255];
+
+    const swEl = document.getElementById("swatches");
+    function renderSwatches() {
+      swEl.innerHTML = "";
+      palette.forEach((c, i) => {
+        const b = document.createElement("button");
+        b.className = "sw" + (sameColor(c, brush) ? " active" : "");
+        b.style.background = rgbaCss(c);
+        b.onclick = () => setBrush(c);
+        b.oncontextmenu = (e) => { e.preventDefault(); if (palette.length>1){ palette.splice(i,1); renderSwatches(); } };
+        swEl.appendChild(b);
+      });
+      const add = document.createElement("button");
+      add.className = "sw add"; add.textContent = "+";
+      add.title = "add current color to palette";
+      add.onclick = () => { palette.push(brush.slice()); renderSwatches(); };
+      swEl.appendChild(add);
+    }
+    const sameColor = (a,b)=>a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2]&&a[3]===b[3];
+
+    // ---- color picker ----
+    const colorPick = document.getElementById("colorPick");
+    const hexInput = document.getElementById("hexInput");
+    const curColor = document.getElementById("curColor");
+    function setBrush(c) {
+      brush = c.slice();
+      curColor.style.background = rgbaCss(brush);
+      colorPick.value = toHex(brush);
+      hexInput.value = toHex(brush);
+      if (tool === "erase") setTool("brush");
+      renderSwatches();
+    }
+    colorPick.oninput = () => setBrush(fromHex(colorPick.value));
+    hexInput.onchange = () => { if (/^#[0-9a-fA-F]{6}$/.test(hexInput.value)) setBrush(fromHex(hexInput.value)); };
+
+    // ---- tools ----
+    const tools = {
+      brush: document.getElementById("toolBrush"),
+      erase: document.getElementById("toolErase"),
+      eyedrop: document.getElementById("toolEyedrop"),
+      fill: document.getElementById("toolFill"),
+    };
+    const tagToolBtn = document.getElementById("toolTag");
+    function setTool(t) {
+      tool = t; mode = "paint";
+      Object.entries(tools).forEach(([k,el]) => el.classList.toggle("active", k===t));
+      tagToolBtn.classList.remove("active");
+    }
+    Object.keys(tools).forEach((t) => tools[t].onclick = () => setTool(t));
+    tagToolBtn.onclick = () => {
+      mode = "tag";
+      Object.values(tools).forEach((el)=>el.classList.remove("active"));
+      tagToolBtn.classList.add("active");
+    };
+
+    // keyboard shortcuts
+    window.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "INPUT") return;
+      if (e.key==="b") setTool("brush");
+      else if (e.key==="e") setTool("erase");
+      else if (e.key==="i") setTool("eyedrop");
+      else if (e.key==="f") setTool("fill");
+      else if (e.key==="t") tagToolBtn.click();
+      else if ((e.ctrlKey||e.metaKey) && e.key==="z") { e.preventDefault(); undo(); }
+    });
+
+    // ---- undo (per-pose pixel snapshots) ----
+    const undoStack = [];
+    function pushUndo() {
+      undoStack.push({ id: curId, pixels: Store.getPose(curId).pixels.slice() });
+      if (undoStack.length > 40) undoStack.shift();
+    }
+    function undo() {
+      const u = undoStack.pop();
+      if (!u) return;
+      Store.getPose(u.id).pixels.set(u.pixels);
+      if (u.id !== curId) { curId = u.id; poseSel.value = u.id; }
+      redrawPaint(); renderTags(); syncTiles();
+    }
+    document.getElementById("undoBtn").onclick = undo;
+
+    // ---- pose selector ----
+    const poseSel = document.getElementById("poseSel");
+    Store.POSE_IDS.forEach((id) => poseSel.add(new Option(id, id)));
+    poseSel.value = curId;
+    poseSel.onchange = () => { curId = poseSel.value; redrawPaint(); renderTags(); renderTagPicker(); syncTiles(); };
+
+    // ---- painting ----
+    function redrawPaint() {
+      const pose = Store.getPose(curId);
+      const img = new ImageData(new Uint8ClampedArray(pose.pixels), RES, RES);
+      pctx.putImageData(img, 0, 0);
+      paintWrap.classList.toggle("locked", Store.isLocked(curId));
+    }
+    function evToPixel(ev) {
+      const r = paint.getBoundingClientRect();
+      return [
+        Math.floor((ev.clientX - r.left)/r.width*RES),
+        Math.floor((ev.clientY - r.top)/r.height*RES),
+      ];
+    }
+    function pixelAt(x,y){ const o=(y*RES+x)*4; const p=Store.getPose(curId).pixels; return [p[o],p[o+1],p[o+2],p[o+3]]; }
+
+    function floodFill(x,y,target){
+      const pose=Store.getPose(curId); const px=pose.pixels;
+      const start=pixelAt(x,y);
+      if(sameColor(start,brush))return;
+      const stack=[[x,y]];
+      while(stack.length){
+        const [cx,cy]=stack.pop();
+        if(cx<0||cx>=RES||cy<0||cy>=RES)continue;
+        const o=(cy*RES+cx)*4;
+        if(px[o]!==start[0]||px[o+1]!==start[1]||px[o+2]!==start[2]||px[o+3]!==start[3])continue;
+        px[o]=brush[0];px[o+1]=brush[1];px[o+2]=brush[2];px[o+3]=brush[3];
+        stack.push([cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]);
+      }
+    }
+
+    function applyTool(ev) {
+      const [x,y]=evToPixel(ev);
+      if(x<0||x>=RES||y<0||y>=RES)return;
+      if(tool==="eyedrop"){ const c=pixelAt(x,y); if(c[3]>0) setBrush(c); setTool("brush"); return; }
+      if(tool==="fill"){ floodFill(x,y); redrawPaint(); scheduleTileSync(); Store.save(); return; }
+      const col = tool==="erase" ? [0,0,0,0] : brush;
+      Store.setPixel(curId,x,y,col);
+      redrawPaint(); scheduleTileSync();
+    }
+    function paintAt(ev){ applyTool(ev); }
+
+    tag.addEventListener("pointerdown", (e) => {
+      if (mode === "paint") {
+        if (Store.isLocked(curId)) { flash("pose is mirror-locked — edit its source"); return; }
+        if (tool!=="eyedrop") pushUndo();
+        painting=true; applyTool(e);
+      } else { tagAt(e); }
+    });
+    tag.addEventListener("pointermove", (e) => {
+      if (painting && (tool==="brush"||tool==="erase")) applyTool(e);
+      else if (mode === "tag" && dragTag >= 0) tagDrag(e);
+    });
+    window.addEventListener("pointerup", () => { painting=false; dragTag=-1; });
+
+    // ---- tagging (place new + drag existing) ----
+    let dragTag = -1;
+    function nearestTag(mx, my) {
+      const pts = Store.getPose(curId).points;
+      let best = -1, bd = 6 * 6;
+      pts.forEach((p, i) => {
+        if (!p) return;
+        const dx = p[0] - mx, dy = p[1] - my;
+        const d = dx * dx + dy * dy;
+        if (d < bd) { bd = d; best = i; }
+      });
+      return best;
+    }
+    function tagAt(ev) {
+      if (Store.isLocked(curId)) { flash("pose is mirror-locked — edit its source"); return; }
+      const r = tag.getBoundingClientRect();
+      const x = Math.round((ev.clientX - r.left)/r.width*RES);
+      const y = Math.round((ev.clientY - r.top)/r.height*RES);
+      // if grabbing an existing point, drag it; else place the selected one
+      const hit = nearestTag(x, y);
+      if (hit >= 0) { dragTag = hit; selTag = hit; Store.setPoint(curId, hit, [x, y]); }
+      else { Store.setPoint(curId, selTag, [x, y]); advanceTag(); }
+      renderTags(); renderTagPicker(); syncTiles();
+    }
+    function tagDrag(ev) {
+      if (dragTag < 0) return;
+      const r = tag.getBoundingClientRect();
+      const x = Math.round((ev.clientX - r.left)/r.width*RES);
+      const y = Math.round((ev.clientY - r.top)/r.height*RES);
+      Store.setPoint(curId, dragTag, [Math.max(0,Math.min(RES,x)), Math.max(0,Math.min(RES,y))]);
+      renderTags(); renderTagPicker(); syncTiles();
+    }
+    function advanceTag() {
+      const pts = Store.getPose(curId).points;
+      for (let k=1;k<=pts.length;k++){ const idx=(selTag+k)%pts.length; if(!pts[idx]){selTag=idx;break;} }
+    }
+    function renderTags() {
+      tctx.clearRect(0,0,RES,RES);
+      if (!showTags) return;
+      const pts = Store.getPose(curId).points;
+      pts.forEach((p, i) => {
+        if (!p) return;
+        tctx.fillStyle = i===selTag ? "#ffd23f" : "rgba(120,200,255,0.9)";
+        tctx.fillRect(p[0]-1, p[1]-1, 2, 2);
+      });
+    }
+    document.getElementById("showTags").onchange = (e) => { showTags=e.target.checked; renderTags(); };
+
+    const tagPicker = document.getElementById("tagPicker");
+    function renderTagPicker() {
+      const pts = Store.getPose(curId).points;
+      tagPicker.innerHTML = "";
+      Store.POINT_NAMES.forEach((name, i) => {
+        const d = document.createElement("div");
+        d.textContent = `${i} ${name}` + (pts[i] ? ` (${pts[i][0]},${pts[i][1]})` : "");
+        d.className = (pts[i]?"done":"") + (i===selTag?" sel":"");
+        d.onclick = () => { selTag=i; mode="tag"; mt.classList.add("active"); mp.classList.remove("active"); renderTags(); renderTagPicker(); };
+        tagPicker.appendChild(d);
+      });
+    }
+
+    document.getElementById("clearPose").onclick = () => {
+      Store.getPose(curId).pixels.fill(0); redrawPaint(); scheduleTileSync(curId);
+    };
+    document.getElementById("saveBtn").onclick = () => {
+      Store.save();
+      const m = document.getElementById("saveMsg"); m.textContent="saved ✓"; setTimeout(()=>m.textContent="",1500);
+    };
+
+    // ---- tiles ----
+    const tilesEl = document.getElementById("tiles");
+    const tileCanvases = {};
+    function buildTiles() {
+      tilesEl.innerHTML = "";
+      Store.LAYOUT.flat().forEach((id) => {
+        const cell = document.createElement("div");
+        cell.className = "tile" + (id===curId?" sel":"");
+        cell.dataset.id = id;
+        const cv = document.createElement("canvas"); cv.width=cv.height=RES;
+        const t = document.createElement("div"); t.className="t"; t.textContent=id;
+        const warn = document.createElement("div"); warn.className="warn";
+        cell.append(cv, t, warn);
+        cell.onclick = () => { curId=id; poseSel.value=id; redrawPaint(); renderTags(); renderTagPicker(); syncTiles(); };
+        tilesEl.appendChild(cell);
+        tileCanvases[id] = { cv, warn, cell };
+      });
+    }
+    function syncTiles() {
+      for (const id of Store.POSE_IDS) {
+        const { cv, warn, cell } = tileCanvases[id];
+        const pose = Store.getPose(id);
+        cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(pose.pixels), RES, RES), 0, 0);
+        const tagged = pose.points.every((p)=>p);
+        const locked = Store.isLocked(id);
+        warn.textContent = locked ? "🔒" : (tagged ? "" : "⚠");
+        cell.classList.toggle("sel", id===curId);
+        cell.classList.toggle("locked", locked);
+      }
+    }
+    let tileTimer=null;
+    function scheduleTileSync(){ clearTimeout(tileTimer); tileTimer=setTimeout(syncTiles,120); }
+
+    // ---- morph pad ----
+    const pad = document.getElementById("pad");
+    const padDot = document.getElementById("padDot");
+    const outCtx = document.getElementById("morphOut").getContext("2d");
+    // place a node marker per pose at its grid location
+    Store.POSE_IDS.forEach((id) => {
+      const { col, row } = Store.POSE_XY[id];
+      const n = document.createElement("div"); n.className="node";
+      n.style.left = (10 + col/4*240) + "px";
+      n.style.top = (15 + row/2*150) + "px";
+      pad.appendChild(n);
+    });
+
+    function morphAt(fx, fy) {
+      // fx,fy in 0..1 across the pad -> continuous (col,row)
+      const col = fx*4, row = fy*2;
+      // weights: inverse-distance to each pose node, sharpened, top few
+      const entries = Store.POSE_IDS.map((id) => {
+        const { col:pc, row:pr } = Store.POSE_XY[id];
+        const d2 = (col-pc)**2 + (row-pr)**2;
+        return { id, pose: Store.getPose(id), weight: 1/(d2*d2 + 0.0001) };
+      });
+      // keep the most relevant (surrounding) poses for a faithful transition
+      entries.sort((a,b)=>b.weight-a.weight);
+      const top = entries.slice(0, 4);
+      const img = MorphEngine.blend(top.map(e=>({pose:e.pose, weight:e.weight})));
+      outCtx.putImageData(img, 0, 0);
+      padDot.style.left = (10 + fx*240) + "px";
+      padDot.style.top = (15 + fy*150) + "px";
+    }
+    let padding=false;
+    pad.addEventListener("pointerdown", (e)=>{ padding=true; padMove(e); });
+    pad.addEventListener("pointermove", (e)=>{ if(padding) padMove(e); });
+    window.addEventListener("pointerup", ()=>padding=false);
+    function padMove(e){
+      const r = pad.getBoundingClientRect();
+      const fx = Math.max(0, Math.min(1, (e.clientX-r.left-10)/240));
+      const fy = Math.max(0, Math.min(1, (e.clientY-r.top-15)/150));
+      morphAt(fx, fy);
+    }
+
+    // ---- init ----
+    Store.load();
+    buildTiles();
+    redrawPaint(); renderTags(); renderTagPicker(); syncTiles();
+    morphAt(0.5, 0.5);
+
+    // ---- file I/O ----
+    const ioMsg = document.getElementById("ioMsg");
+    const flash = (m) => { ioMsg.textContent = m; setTimeout(() => ioMsg.textContent = "", 2500); };
+    function refreshAll() {
+      redrawPaint(); renderTags(); renderTagPicker(); syncTiles(); morphAt(0.5, 0.5);
+      Store.save();
+    }
+
+    document.getElementById("expBundle").onclick = () => { AvatarIO.exportBundle(); flash("exported .avatar.json"); };
+    document.getElementById("expSplit").onclick = () => { AvatarIO.exportSplit(); flash("exported png + json"); };
+
+    const fileBundle = document.getElementById("fileBundle");
+    const fileAtlas = document.getElementById("fileAtlas");
+    const filePoints = document.getElementById("filePoints");
+    document.getElementById("impBundle").onclick = () => fileBundle.click();
+    document.getElementById("impAtlas").onclick = () => fileAtlas.click();
+    document.getElementById("impPoints").onclick = () => filePoints.click();
+
+    fileBundle.onchange = async () => {
+      if (!fileBundle.files[0]) return;
+      try { await AvatarIO.importBundleFile(fileBundle.files[0]); refreshAll(); flash("imported bundle ✓"); }
+      catch (e) { flash("import failed: " + e.message); }
+      fileBundle.value = "";
+    };
+    fileAtlas.onchange = async () => {
+      if (!fileAtlas.files[0]) return;
+      try { await AvatarIO.importAtlasPNG(fileAtlas.files[0]); refreshAll(); flash("atlas sliced ✓ (tag points if needed)"); }
+      catch (e) { flash("import failed: " + e.message); }
+      fileAtlas.value = "";
+    };
+    filePoints.onchange = async () => {
+      if (!filePoints.files[0]) return;
+      try { await AvatarIO.importPointsFile(filePoints.files[0]); refreshAll(); flash("points imported ✓"); }
+      catch (e) { flash("import failed: " + e.message); }
+      filePoints.value = "";
+    };
+
+    // ---- mirror lock + bake ----
+    const mirrorMsg = document.getElementById("mirrorMsg");
+    const mflash = (m) => { mirrorMsg.textContent = m; setTimeout(()=>mirrorMsg.textContent="",2500); };
+    const mirrorLockCb = document.getElementById("mirrorLock");
+    mirrorLockCb.onchange = () => {
+      Store.setMirrorLock(mirrorLockCb.checked);
+      refreshAll();
+      mflash(mirrorLockCb.checked
+        ? "mirror lock ON — left column reflects right, locked for editing"
+        : "mirror lock OFF");
+    };
+    document.getElementById("bakePts").onclick = () => {
+      if (!confirm("Bake mirror POINTS: overwrite the left column's tags from the right column. Continue?")) return;
+      Store.bakeMirrors({ points: true, pixels: false }); refreshAll(); mflash("baked mirror points ✓");
+    };
+    document.getElementById("bakePix").onclick = () => {
+      if (!confirm("Bake mirror PIXELS: overwrite the left column's art from the right column. Continue?")) return;
+      Store.bakeMirrors({ points: false, pixels: true }); refreshAll(); mflash("baked mirror pixels ✓");
+    };
+    document.getElementById("bakeBoth").onclick = () => {
+      if (!confirm("Bake BOTH points and pixels into the left column from the right. Continue?")) return;
+      Store.bakeMirrors({ points: true, pixels: true }); refreshAll(); mflash("baked points + pixels ✓");
+    };
+  })();
+  </script>
+</body>
+</html>

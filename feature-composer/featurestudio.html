@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>feature composer</title>
+<style>
+  :root{--bg:#101014;--panel:#1a1a21;--text:#e8e8ea;--dim:#8b8b94;--accent:#ffd23f;--line:#3a3a44}
+  *{box-sizing:border-box;margin:0}
+  body{background:var(--bg);color:var(--text);font-family:ui-monospace,Menlo,Consolas,monospace;padding:18px;display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+  h1{font-size:15px} .sub{color:var(--dim);font-size:11px;margin:2px 0 12px;max-width:320px;line-height:1.5}
+  .col{display:flex;flex-direction:column;gap:12px}
+  button,select,input[type=text]{background:#26262e;color:var(--text);border:1px solid var(--line);border-radius:5px;padding:5px 9px;font-family:inherit;font-size:11px;cursor:pointer}
+  input[type=text]{cursor:text}
+  button.active{border-color:var(--accent);color:var(--accent)}
+  .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  label.chk{font-size:11px;color:var(--dim);display:flex;gap:4px;align-items:center;cursor:pointer}
+
+  .posegrid{display:grid;grid-template-columns:repeat(5,72px);gap:5px;background:var(--panel);padding:8px;border-radius:8px}
+  .pcell{width:72px;height:72px;border:1px solid var(--line);border-radius:5px;position:relative;background:#0c0c10;cursor:pointer}
+  .pcell canvas{width:100%;height:100%;image-rendering:pixelated}
+  .pcell.sel{border-color:var(--accent)}
+  .pcell.frozen{opacity:0.6}
+  .pcell.frozen::after{content:"🔒";position:absolute;top:1px;right:2px;font-size:9px;pointer-events:none}
+  .pcell .t{position:absolute;bottom:1px;left:3px;font-size:7px;color:var(--dim);pointer-events:none}
+
+  .stage-wrap{position:relative;width:384px;height:384px;background:#0c0c10;border-radius:8px;
+    background-image:linear-gradient(45deg,#181820 25%,transparent 25%),linear-gradient(-45deg,#181820 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#181820 75%),linear-gradient(-45deg,transparent 75%,#181820 75%);
+    background-size:16px 16px}
+  #stage,#anchorLayer{position:absolute;inset:0;width:384px;height:384px;image-rendering:pixelated}
+  #anchorLayer{cursor:default}
+  .handle{position:absolute;border:1px dashed rgba(120,200,255,0.6);pointer-events:auto;cursor:move}
+  .handle.sel{border-color:var(--accent);border-style:solid}
+  .handle .lbl{position:absolute;top:-14px;left:0;font-size:9px;color:rgba(232,232,234,0.7);white-space:nowrap}
+
+  .pad-wrap{background:var(--panel);border-radius:8px;padding:8px}
+  .pad{position:relative;width:220px;height:132px;background:#0c0c10;border:1px solid var(--line);border-radius:6px;cursor:crosshair}
+  .paddot{position:absolute;width:10px;height:10px;border-radius:50%;background:var(--accent);transform:translate(-50%,-50%);pointer-events:none}
+
+  .featlist{display:flex;flex-direction:column;gap:3px;background:var(--panel);border-radius:8px;padding:8px;width:190px;max-height:520px;overflow-y:auto}
+  .featlist button{text-align:left;width:100%;font-size:10px;line-height:1.3}
+  .featlist button.sel{border-color:var(--accent);color:var(--accent)}
+  .featname-edit{display:flex;gap:4px}
+  .featname-edit input{flex:1;font-size:11px}
+
+  /* The module's outer box is NOT scaled — it sizes itself naturally
+     (width:max-content) around whatever its content needs. Only the
+     CANVAS's real pixel dimensions change with zoom; text, padding, and
+     buttons stay their normal size always. */
+  .fpaint-module-outer{position:relative}
+  .fpaint-wrap{background:var(--panel);border-radius:8px;padding:10px 22px 10px 10px;display:flex;flex-direction:column;gap:8px;
+    width:max-content;max-width:calc(100vw - 40px);position:relative}
+  .fpaint-canvas-wrap{background:#0c0c10;border-radius:6px;align-self:flex-start;
+    background-image:linear-gradient(45deg,#181820 25%,transparent 25%),linear-gradient(-45deg,#181820 25%,transparent 25%);background-size:10px 10px;
+    position:relative}
+  .fpaint-inner{position:relative;display:inline-block}
+  .resize-handle{position:absolute;right:2px;bottom:2px;width:16px;height:16px;cursor:nwse-resize;
+    background:linear-gradient(135deg,transparent 50%,var(--accent) 50%);border-radius:0 0 4px 0;z-index:5}
+  .zoom-readout{font-size:10px;color:var(--dim)}
+
+  .midline{position:absolute;top:0;bottom:0;width:2px;background:rgba(255,120,200,0.7);cursor:ew-resize;z-index:6}
+  .midline::after{content:"midline";position:absolute;top:-14px;left:-20px;font-size:8px;color:rgba(255,120,200,0.9);white-space:nowrap}
+  .glabellaline{position:absolute;left:0;right:0;height:2px;background:rgba(120,220,255,0.7);cursor:ns-resize;z-index:6}
+  .glabellaline::after{content:"glabella line";position:absolute;left:2px;top:-11px;font-size:8px;color:rgba(120,220,255,0.9);white-space:nowrap}
+
+  .rules-panel{display:flex;flex-direction:column;gap:10px;width:260px}
+  .rule-card{background:var(--panel);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px}
+  .rule-card h3{font-size:11px;color:var(--accent);text-transform:capitalize}
+  .rule-row{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--dim)}
+  .rule-row input[type=range]{flex:1}
+  .rule-row .val{width:32px;text-align:right;color:var(--text)}
+  .rule-row label.chk{white-space:nowrap}
+  #fpaint{image-rendering:pixelated;display:block}
+  .variants{display:flex;gap:5px;flex-wrap:wrap}
+  .variant{padding:4px 8px;font-size:10px}
+  .variant.active{border-color:var(--accent);color:var(--accent)}
+
+  /* palette panel */
+  .palette-panel{background:var(--panel);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;width:280px}
+  .pslot{display:flex;align-items:center;gap:6px;padding:5px;border-radius:6px;border:1px solid var(--line);cursor:pointer}
+  .pslot.active{border-color:var(--accent);background:#2e2a1e}
+  .pswatch{width:26px;height:26px;border-radius:5px;border:1px solid var(--line);flex:0 0 auto;cursor:pointer}
+  .pedit{position:relative;width:16px;height:16px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+    color:var(--dim);font-size:11px;border-radius:3px}
+  .pedit:hover{color:var(--text);background:#33333c}
+  .pedit input[type=color]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0;border:none}
+  .plabel{flex:1;font-size:11px;background:transparent;border:none;color:var(--text);font-family:inherit}
+  .plabel:focus{outline:1px solid var(--accent);border-radius:3px}
+  .premove{font-size:10px;color:var(--dim);background:transparent;border:none;cursor:pointer;padding:2px 5px}
+  .premove:hover{color:#e05050}
+</style>
+</head>
+<body>
+
+  <div class="col">
+    <div><h1>feature composer</h1><div class="sub">each feature is drawn once per pose on its own fixed-size
+    canvas, positioned by anchor. pixels reference the 5-color palette by slot — recolor a slot, everything using it updates.</div></div>
+
+    <div class="sub" style="margin:0">15 poses — click to select</div>
+    <div class="posegrid" id="posegrid"></div>
+
+    <div class="row">
+      <button id="copyAnchorsFrom">copy anchors from →</button>
+      <button id="copyArtFrom">copy art from →</button>
+      <select id="neighborSel"></select>
+    </div>
+    <div class="row" style="border-top:1px solid var(--line);padding-top:8px">
+      <button id="saveBtn">save (browser)</button>
+      <button id="exportBtn">export file…</button>
+      <button id="importBtn">import file…</button>
+      <input type="file" id="fileInput" accept=".json,application/json" hidden/>
+      <span id="msg" style="color:var(--dim);font-size:10px"></span>
+    </div>
+    <div class="row" style="border-top:1px solid var(--line);padding-top:8px">
+      <label class="chk"><input type="checkbox" id="poseMirrorLock" checked/> mirror right → left poses (freezes all 6 left-column poses)</label>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="sub" style="margin:0">composed pose — drag boxes to reposition (snapped in-bounds)</div>
+    <div class="stage-wrap">
+      <canvas id="stage" width="128" height="128"></canvas>
+      <div id="anchorLayer"></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="showHandles" checked/> show anchor handles</label>
+    <label class="chk"><input type="checkbox" id="showBg" checked/> show background in composition</label>
+    <label class="chk"><input type="checkbox" id="showMidline" checked/> show midline (drag to move)</label>
+    <label class="chk"><input type="checkbox" id="showGlabellaLine" checked/> show glabella line (drag to move — shared across the whole row)</label>
+
+    <div class="sub" style="margin:10px 0 0">continuous test — drag to preview anchor interpolation live (sprite still nearest-pose)</div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="contMode"/> continuous mode</label>
+      <span id="contReadout" style="color:var(--dim);font-size:10px"></span>
+    </div>
+    <div class="pad-wrap">
+      <div class="pad" id="contPad"><div class="paddot" id="contDot"></div></div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="sub" style="margin:0">features (renameable)</div>
+    <div class="featlist" id="featlist"></div>
+
+    <div class="sub" style="margin:10px 0 0">custom for <span id="ruleLockPoseFeat" style="color:var(--accent)"></span></div>
+    <label class="chk"><input type="checkbox" id="unlockCustom"/> unlock this pose+feature (hand-place / hand-draw independently)</label>
+    <div class="sub" id="lockExplain" style="margin:0"></div>
+  </div>
+
+  <div class="col">
+    <div class="sub" style="margin:0">composition rules — bilateral features (eyes/brows/ears) are positioned
+    from a shared face axis per pose, governed by these rules, instead of hand-placed per pose. locked by default;
+    unlock a specific pose+feature (left) to override.</div>
+    <div class="rules-panel" id="rulesPanel"></div>
+  </div>
+
+  <div class="col">
+    <div class="fpaint-module-outer" id="fpaintOuter">
+      <div class="fpaint-wrap" id="fpaintWrap">
+        <div class="featname-edit">
+          <input type="text" id="featNameInput" />
+          <button id="featNameReset" title="reset to default">↺</button>
+        </div>
+        <div class="sub" style="margin:0" id="fpaintTitle">—</div>
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="showGrid"/> pixel grid</label>
+          <span class="zoom-readout" id="zoomReadout"></span>
+        </div>
+        <div class="fpaint-canvas-wrap">
+          <div class="fpaint-inner" id="fpaintInner">
+            <canvas id="fpaint"></canvas>
+            <canvas id="fgrid" style="position:absolute;inset:0;pointer-events:none"></canvas>
+          </div>
+        </div>
+        <div class="variants" id="variants"></div>
+        <div class="row"><button id="addVariant">+ variant</button><button id="delVariant">− variant</button></div>
+        <div class="resize-handle" id="resizeHandle" title="drag to resize the canvas (shared across all features)"></div>
+      </div>
+    </div>
+
+    <div class="palette-panel">
+      <div class="sub" style="margin:0">palette (shared, up to 5 — click a slot to paint with it)</div>
+      <div id="pslots"></div>
+      <div class="row">
+        <button id="addSlot">+ slot</button>
+        <button id="brushTool" class="active" title="brush (B)">brush</button>
+        <button id="eraseTool" title="eraser (E)">eraser</button>
+        <button id="bucketTool" title="bucket fill (F)">bucket</button>
+      </div>
+      <div class="row">
+        <button id="undoBtn" title="undo (Ctrl+Z)">↶ undo</button>
+        <button id="redoBtn" title="redo (Ctrl+Shift+Z)">↷ redo</button>
+      </div>
+    </div>
+  </div>
+
+<script src="palette.js"></script>
+<script src="features.js"></script>
+<script src="anchorrules.js"></script>
+<script src="composer.js"></script>
+<script>
+(() => {
+  const FRAME = 128;
+  let curPose = "c_m";
+  let curFeature = "eye_l";
+  let brushSlot = 0;      // index into Palette.getSlots(), or Palette.TRANSPARENT for eraser
+  let painting = false;
+  let dragHandle = null;
+
+  // ---- pose grid ----
+  const posegrid = document.getElementById("posegrid");
+  const pcanvases = {};
+  Features.LAYOUT.flat().forEach((id) => {
+    const cell = document.createElement("div");
+    cell.className = "pcell";
+    const cv = document.createElement("canvas"); cv.width=cv.height=FRAME;
+    const t = document.createElement("div"); t.className="t"; t.textContent=id;
+    cell.append(cv, t);
+    cell.onclick = () => { curPose = id; refreshAll(); };
+    posegrid.appendChild(cell);
+    pcanvases[id] = { cv, cell };
+  });
+  function renderPoseGrid() {
+    const skip = showBg ? [] : ["background"];
+    for (const id of Features.POSE_IDS) {
+      const { cv, cell } = pcanvases[id];
+      const ctx2 = cv.getContext("2d");
+      if (isPoseFrozen(id)) renderMirroredPreview(ctx2, id, skip);
+      else Composer.render(ctx2, id, {}, skip);
+      cell.classList.toggle("sel", id === curPose);
+      cell.classList.toggle("frozen", isPoseFrozen(id));
+    }
+  }
+
+  const neighborSel = document.getElementById("neighborSel");
+  Features.POSE_IDS.forEach((id) => neighborSel.add(new Option(id, id)));
+
+  // ---- feature list (display names) ----
+  const featlist = document.getElementById("featlist");
+  function renderFeatList() {
+    featlist.innerHTML = "";
+    for (const type of Features.TYPE_IDS) {
+      const b = document.createElement("button");
+      b.textContent = Features.getDisplayName(curPose, type);
+      b.className = type === curFeature ? "sel" : "";
+      b.onclick = () => { curFeature = type; refreshAll(); };
+      featlist.appendChild(b);
+    }
+  }
+
+  // ---- composed stage + anchor handles ----
+  const stage = document.getElementById("stage");
+  const sctx = stage.getContext("2d");
+  const anchorLayer = document.getElementById("anchorLayer");
+  let showHandles = true;
+  document.getElementById("showHandles").onchange = (e) => { showHandles = e.target.checked; renderHandles(); };
+
+  let showBg = true;
+  document.getElementById("showBg").onchange = (e) => { showBg = e.target.checked; renderStage(); renderPoseGrid(); };
+  let showMidline = true, showGlabellaLine = true;
+  document.getElementById("showMidline").onchange = (e) => { showMidline = e.target.checked; renderHandles(); };
+  document.getElementById("showGlabellaLine").onchange = (e) => { showGlabellaLine = e.target.checked; renderHandles(); };
+
+  // ---- pose mirror lock: freezes the whole left column (6 poses) as a
+  // reflection of the right column. Coarser than the per-feature axis
+  // lock below — this one governs entire POSES, not individual features.
+  const MIRROR_LEFT_TO_RIGHT = {
+    pl_up: "pr_up", ql_up: "qr_up", pl_m: "pr_m", ql_m: "qr_m", pl_dn: "pr_dn", ql_dn: "qr_dn",
+  };
+  const isMirroredLeftPose = (poseId) => poseId in MIRROR_LEFT_TO_RIGHT;
+  let poseMirrorLock = true;
+  const poseMirrorLockCb = document.getElementById("poseMirrorLock");
+  poseMirrorLockCb.checked = poseMirrorLock;
+  poseMirrorLockCb.onchange = () => {
+    poseMirrorLock = poseMirrorLockCb.checked;
+    localStorage.setItem("fc_posemirrorlock", poseMirrorLock ? "1" : "0");
+    refreshAll();
+  };
+  { const saved = localStorage.getItem("fc_posemirrorlock"); if (saved !== null) { poseMirrorLock = saved === "1"; poseMirrorLockCb.checked = poseMirrorLock; } }
+
+  function renderStage() {
+    const skip = showBg ? [] : ["background"];
+    if (contMode) {
+      const r = Composer.renderContinuous(sctx, contYaw, contPitch, {}, skip);
+      contReadout.textContent = `col ${r.col.toFixed(2)} row ${r.row.toFixed(2)} — sprite from ${r.spritePose}`;
+    } else if (poseMirrorLock && isMirroredLeftPose(curPose)) {
+      // frozen: render the source pose's composition, mirrored, so the
+      // preview always matches what's actually shown (no drift)
+      renderMirroredPreview(sctx, curPose, skip);
+      contReadout.textContent = "";
+    } else {
+      Composer.render(sctx, curPose, {}, skip);
+      contReadout.textContent = "";
+    }
+  }
+
+  // Draw the mirror-locked left pose by rendering its source pose then
+  // flipping the result horizontally onto the stage canvas.
+  const mirrorScratch = document.createElement("canvas");
+  mirrorScratch.width = FRAME; mirrorScratch.height = FRAME;
+  const mirrorSctx = mirrorScratch.getContext("2d");
+  function renderMirroredPreview(ctx, poseId, skip) {
+    Composer.render(mirrorSctx, MIRROR_LEFT_TO_RIGHT[poseId], {}, skip);
+    ctx.clearRect(0, 0, FRAME, FRAME);
+    ctx.save();
+    ctx.translate(FRAME, 0); ctx.scale(-1, 1);
+    ctx.drawImage(mirrorScratch, 0, 0);
+    ctx.restore();
+  }
+
+  // ---- continuous test pad ----
+  let contMode = false;
+  let contYaw = 0, contPitch = 0;
+  const contModeCb = document.getElementById("contMode");
+  const contReadout = document.getElementById("contReadout");
+  const pad = document.getElementById("contPad");
+  const dot = document.getElementById("contDot");
+  const PAD_YAW_RANGE = 0.20, PAD_PITCH_RANGE = 0.16;
+  contModeCb.onchange = () => { contMode = contModeCb.checked; renderStage(); renderHandles(); };
+  function padToPose(fx, fy) {
+    contYaw = PAD_YAW_RANGE - fx * PAD_YAW_RANGE * 2;
+    contPitch = -PAD_PITCH_RANGE + fy * PAD_PITCH_RANGE * 2;
+    dot.style.left = (fx*220) + "px"; dot.style.top = (fy*132) + "px";
+    renderStage(); renderHandles();
+  }
+  let padding = false;
+  pad.addEventListener("pointerdown", (e) => { padding=true; padMove(e); });
+  pad.addEventListener("pointermove", (e) => { if (padding) padMove(e); });
+  window.addEventListener("pointerup", () => padding=false);
+  function padMove(e) {
+    const r = pad.getBoundingClientRect();
+    padToPose(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)), Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)));
+  }
+  padToPose(0.5, 0.5);
+
+  function ruleInfo(type) { const m = type.match(/^(eye|brow|ear)_(l|r)$/); return m ? { ruleType: m[1], side: m[2] } : null; }
+  function isGovernedLocked(poseId, type) {
+    const info = ruleInfo(type);
+    return info && !AnchorRules.isOverridden(poseId, info.ruleType);
+  }
+  function isPoseFrozen(poseId) { return poseMirrorLock && isMirroredLeftPose(poseId); }
+
+  function renderHandles() {
+    anchorLayer.innerHTML = "";
+    if (!showHandles) return;
+    const scale = 384 / FRAME;
+    const frozen = isPoseFrozen(curPose);
+
+    if (frozen) {
+      // The whole pose is a frozen mirror — show ONE explanatory overlay,
+      // no individual per-feature handles (nothing here is draggable).
+      const note = document.createElement("div");
+      note.className = "handle";
+      note.style.cssText = "left:0;top:0;width:100%;height:100%;border-style:solid;opacity:0.9;cursor:default;display:flex;align-items:flex-end;justify-content:center;";
+      note.innerHTML = `<div class="lbl" style="position:static;background:rgba(16,16,20,0.85);padding:4px 8px;border-radius:4px;">🔒 mirrors ${MIRROR_LEFT_TO_RIGHT[curPose]} — edit the source pose, or uncheck "mirror right → left"</div>`;
+      anchorLayer.appendChild(note);
+      return;
+    }
+
+    const grid = contMode ? Composer.yawPitchToGrid(contYaw, contPitch) : null;
+    for (const type of Features.TYPE_IDS) {
+      const slot = Features.getSlot(curPose, type);
+      const locked = isGovernedLocked(curPose, type);
+      const info = ruleInfo(type);
+
+      let anchor, w, h, hidden = false;
+      if (contMode) {
+        anchor = Composer.interpolatedAnchor(type, grid.col, grid.row);
+        ({ w, h } = Features.TYPES[type]);
+      } else if (locked) {
+        if (AnchorRules.isHidden(curPose, info.side, info.ruleType)) hidden = true;
+        anchor = AnchorRules.computeAnchor(curPose, info.side, info.ruleType) || [0,0];
+        const sc = AnchorRules.computeSize(curPose, info.side, info.ruleType);
+        w = Features.TYPES[type].w * sc; h = Features.TYPES[type].h * sc;
+      } else {
+        anchor = slot.anchor;
+        ({ w, h } = Features.TYPES[type]);
+      }
+      if (hidden) continue; // don't show a handle for a rule-hidden feature
+
+      const el = document.createElement("div");
+      el.className = "handle" + (type === curFeature ? " sel" : "") + (locked ? " locked" : "");
+      el.style.left = anchor[0]*scale + "px"; el.style.top = anchor[1]*scale + "px";
+      el.style.width = w*scale + "px"; el.style.height = h*scale + "px";
+      const lbl = document.createElement("div"); lbl.className="lbl";
+      lbl.textContent = type + (locked ? " 🔒" : "");
+      el.appendChild(lbl);
+
+      if (contMode || locked) {
+        // locked-by-rule handles are informational only — drag is
+        // disabled until the person explicitly unlocks this pose+feature
+        el.style.cursor = "default"; el.style.opacity = "0.6";
+        if (locked) el.onpointerdown = (e) => { e.stopPropagation(); curFeature = type; refreshAll(); };
+      } else {
+        el.onpointerdown = (e) => {
+          e.stopPropagation();
+          curFeature = type; refreshAll();
+          const r = anchorLayer.getBoundingClientRect();
+          pushUndo();
+          dragHandle = { type, offX: e.clientX - r.left - slot.anchor[0]*scale, offY: e.clientY - r.top - slot.anchor[1]*scale };
+        };
+      }
+      anchorLayer.appendChild(el);
+    }
+
+    // ---- midline (vertical, X) ----
+    if (showMidline) {
+      const mid = AnchorRules.getMidline(curPose);
+      const line = document.createElement("div");
+      line.className = "midline";
+      line.style.left = (mid*scale) + "px";
+      line.onpointerdown = (e) => {
+        e.stopPropagation();
+        pushUndo();
+        const r = anchorLayer.getBoundingClientRect();
+        // offX captured in the SAME frame used on pointermove (relative
+        // to the layer, not the raw page) — this is what was broken:
+        // mixing an absolute-page offset with a layer-relative one made
+        // the line jump far off and clamp hard left on the first move.
+        draggingMidline = { offX: (e.clientX - r.left) - (mid*scale) };
+      };
+      anchorLayer.appendChild(line);
+    }
+    // ---- glabella line (horizontal, Y) — shared across the pitch row ----
+    if (showGlabellaLine) {
+      const ey = AnchorRules.getGlabellaLine(curPose);
+      const line = document.createElement("div");
+      line.className = "glabellaline";
+      line.style.top = (ey*scale) + "px";
+      line.onpointerdown = (e) => {
+        e.stopPropagation();
+        pushUndo();
+        const r = anchorLayer.getBoundingClientRect();
+        draggingGlabellaLine = { offY: (e.clientY - r.top) - (ey*scale) };
+      };
+      anchorLayer.appendChild(line);
+    }
+  }
+  let draggingMidline = null;
+  let draggingGlabellaLine = null;
+  anchorLayer.addEventListener("pointermove", (e) => {
+    const r = anchorLayer.getBoundingClientRect();
+    const scale = 384 / FRAME;
+    if (draggingMidline) {
+      const x = (e.clientX - r.left - draggingMidline.offX) / scale;
+      AnchorRules.setMidline(curPose, x);
+      renderStage(); renderHandles(); scheduleGridSync();
+      return;
+    }
+    if (draggingGlabellaLine) {
+      const y = (e.clientY - r.top - draggingGlabellaLine.offY) / scale;
+      AnchorRules.setGlabellaLine(curPose, y);
+      renderStage(); renderHandles(); scheduleGridSync();
+      return;
+    }
+    if (!dragHandle) return;
+    const x = (e.clientX - r.left - dragHandle.offX) / scale;
+    const y = (e.clientY - r.top - dragHandle.offY) / scale;
+    Features.setAnchor(curPose, dragHandle.type, [x, y]); // clamped inside setAnchor
+    renderStage(); renderHandles(); scheduleGridSync();
+  });
+  window.addEventListener("pointerup", () => { dragHandle = null; draggingMidline = null; draggingGlabellaLine = null; });
+
+  // ---- per-feature painter (auto-fit zoom to each feature's own size) ----
+  const fpaint = document.getElementById("fpaint");
+  const fctx = fpaint.getContext("2d");
+  const fpaintTitle = document.getElementById("fpaintTitle");
+  const fgrid = document.getElementById("fgrid");
+  const gctx = fgrid.getContext("2d");
+  const zoomReadout = document.getElementById("zoomReadout");
+  let showGrid = false;
+  document.getElementById("showGrid").onchange = (e) => { showGrid = e.target.checked; renderGrid(); };
+
+  // ---- canvas zoom (pixels-per-cell) ----
+  // Only the CANVAS's real display size changes with zoom. Text, padding,
+  // and buttons in the module stay their normal size always — the module
+  // (.fpaint-wrap, CSS width:max-content) simply wraps around whatever
+  // size the canvas ends up being. A small feature (ear) and a large one
+  // (face) both use the SAME pixels-per-source-pixel value, so the face's
+  // 92x100 canvas is proportionally bigger on screen than the ear's
+  // 14x22 — matching how they'll actually look composed, not squeezed
+  // into one fixed box. One shared, persisted zoom, remembered across
+  // every feature.
+  const ZOOM_MIN = 1.5, ZOOM_MAX = 12;
+  let pxZoom = Number(localStorage.getItem("fc_pxzoom")) || 3;
+
+  function setPxZoom(z) {
+    pxZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+    localStorage.setItem("fc_pxzoom", pxZoom);
+    renderFPaint();
+  }
+
+  function renderFPaint() {
+    const { w, h } = Features.TYPES[curFeature];
+    fpaint.width = w; fpaint.height = h;
+
+    const dispW = Math.round(w * pxZoom), dispH = Math.round(h * pxZoom);
+    fpaint.style.width = dispW+"px"; fpaint.style.height = dispH+"px";
+    fgrid.width = dispW; fgrid.height = dispH;
+    fgrid.style.width = dispW+"px"; fgrid.style.height = dispH+"px";
+
+    const slot = Features.getSlot(curPose, curFeature);
+    const px = slot.variants[slot.active];
+    fctx.putImageData(Composer_toImageData(px, w, h), 0, 0);
+    fpaintTitle.textContent = `${w}×${h} px · variant "${slot.active}"`;
+    zoomReadout.textContent = `${pxZoom.toFixed(1)}× (drag corner to resize — shared across all features)`;
+    renderGrid(dispW, dispH, w, h);
+  }
+  function renderGrid(dispW, dispH, w, h) {
+    gctx.clearRect(0, 0, fgrid.width, fgrid.height);
+    if (!showGrid) return;
+    const cellW = dispW / w, cellH = dispH / h;
+    gctx.strokeStyle = "rgba(255,255,255,0.15)";
+    gctx.lineWidth = 1;
+    for (let x = 0; x <= w; x++) { gctx.beginPath(); gctx.moveTo(x*cellW+0.5, 0); gctx.lineTo(x*cellW+0.5, dispH); gctx.stroke(); }
+    for (let y = 0; y <= h; y++) { gctx.beginPath(); gctx.moveTo(0, y*cellH+0.5); gctx.lineTo(dispW, y*cellH+0.5); gctx.stroke(); }
+  }
+
+  // ---- drag-resize handle: changes pxZoom directly ----
+  const resizeHandle = document.getElementById("resizeHandle");
+  let resizing = null;
+  resizeHandle.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    resizing = { startX: e.clientX, startZoom: pxZoom };
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!resizing) return;
+    const deltaPx = e.clientX - resizing.startX;
+    setPxZoom(resizing.startZoom + deltaPx / 40); // 40 screen px of drag ~= 1x zoom step
+  });
+  window.addEventListener("pointerup", () => { resizing = null; });
+  // expose composer's palette-resolving imagedata builder for the painter too
+  function Composer_toImageData(indices, w, h) {
+    const img = new ImageData(w, h);
+    const d = img.data;
+    for (let i=0;i<indices.length;i++){
+      const idx = indices[i], o = i*4;
+      if (idx === Palette.TRANSPARENT) { d[o+3]=0; continue; }
+      const hex = Palette.colorOf(idx);
+      if (!hex) { d[o+3]=0; continue; }
+      d[o]=parseInt(hex.slice(1,3),16); d[o+1]=parseInt(hex.slice(3,5),16); d[o+2]=parseInt(hex.slice(5,7),16); d[o+3]=255;
+    }
+    return img;
+  }
+  // ---- tools: brush / erase / bucket (mutually exclusive) ----
+  let tool = "brush";
+  const toolBtns = {
+    brush: document.getElementById("brushTool"),
+    erase: document.getElementById("eraseTool"),
+    bucket: document.getElementById("bucketTool"),
+  };
+  function setTool(t) {
+    tool = t;
+    Object.entries(toolBtns).forEach(([k,el]) => el.classList.toggle("active", k===t));
+  }
+  Object.keys(toolBtns).forEach((t) => toolBtns[t].onclick = () => setTool(t));
+
+  function targetArray() {
+    const slot = Features.getSlot(curPose, curFeature);
+    return slot.variants[slot.active];
+  }
+
+  function bucketFill(x0, y0, fillIndex) {
+    const { w, h } = Features.TYPES[curFeature];
+    const arr = targetArray();
+    const start = arr[y0*w+x0];
+    if (start === fillIndex) return;
+    const stack = [[x0,y0]];
+    const seen = new Uint8Array(w*h);
+    while (stack.length) {
+      const [x,y] = stack.pop();
+      if (x<0||x>=w||y<0||y>=h) continue;
+      const i = y*w+x;
+      if (seen[i]) continue;
+      if (arr[i] !== start) continue;
+      seen[i] = 1;
+      arr[i] = fillIndex;
+      stack.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]);
+    }
+  }
+
+  function fpaintAt(ev, forceErase) {
+    const r = fpaint.getBoundingClientRect();
+    const { w, h } = Features.TYPES[curFeature];
+    const x = Math.floor((ev.clientX-r.left)/r.width*w);
+    const y = Math.floor((ev.clientY-r.top)/r.height*h);
+    if (x<0||x>=w||y<0||y>=h) return;
+    const fillIndex = forceErase ? Palette.TRANSPARENT : (tool==="erase" ? Palette.TRANSPARENT : brushSlot);
+
+    if (tool === "bucket" && !forceErase) {
+      bucketFill(x, y, brushSlot);
+    } else {
+      const slot = Features.getSlot(curPose, curFeature);
+      Features.setVariantPixel(curPose, curFeature, slot.active, x, y, fillIndex);
+    }
+    renderFPaint(); renderStage(); scheduleGridSync();
+  }
+
+  fpaint.addEventListener("pointerdown", (e) => {
+    if (isPoseFrozen(curPose)) { flash(`this pose mirrors ${MIRROR_LEFT_TO_RIGHT[curPose]} — edit the source pose, or uncheck "mirror right → left"`); return; }
+    pushUndo(); // snapshot BEFORE the stroke, once per mousedown
+    painting = true;
+    fpaintAt(e, e.button===2);
+  });
+  fpaint.addEventListener("pointermove", (e) => { if(painting && tool!=="bucket") fpaintAt(e, e.buttons===2); });
+  fpaint.addEventListener("contextmenu", (e)=>e.preventDefault());
+  window.addEventListener("pointerup", () => painting=false);
+
+  // ---- undo / redo (global history: snapshots the whole 15x10 pixel
+  // state before each stroke — simple, not micro-optimized, but the
+  // avatar's total pixel budget is small enough this is instant) ----
+  const undoStack = [];
+  const redoStack = [];
+  const MAX_HISTORY = 60;
+
+  function snapshotAll() {
+    const snap = {};
+    for (const id of Features.POSE_IDS) {
+      snap[id] = {};
+      for (const t of Features.TYPE_IDS) {
+        const slot = Features.getSlot(id, t);
+        const variants = {};
+        for (const [name, arr] of Object.entries(slot.variants)) variants[name] = arr.slice();
+        snap[id][t] = { anchor: slot.anchor.slice(), active: slot.active, displayName: slot.displayName, variants };
+      }
+    }
+    return snap;
+  }
+  function restoreAll(snap) {
+    for (const id of Features.POSE_IDS) {
+      for (const t of Features.TYPE_IDS) {
+        const s = snap[id][t];
+        const slot = Features.getSlot(id, t);
+        slot.anchor = s.anchor.slice();
+        slot.active = s.active;
+        slot.displayName = s.displayName;
+        slot.variants = {};
+        for (const [name, arr] of Object.entries(s.variants)) slot.variants[name] = arr.slice();
+      }
+    }
+  }
+  function pushUndo() {
+    undoStack.push(snapshotAll());
+    if (undoStack.length > MAX_HISTORY) undoStack.shift();
+    redoStack.length = 0; // new action invalidates redo history
+  }
+  function undo() {
+    if (!undoStack.length) { flash("nothing to undo"); return; }
+    redoStack.push(snapshotAll());
+    restoreAll(undoStack.pop());
+    refreshAll();
+  }
+  function redo() {
+    if (!redoStack.length) { flash("nothing to redo"); return; }
+    undoStack.push(snapshotAll());
+    restoreAll(redoStack.pop());
+    refreshAll();
+  }
+  document.getElementById("undoBtn").onclick = undo;
+  document.getElementById("redoBtn").onclick = redo;
+  window.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase()==="z" && !e.shiftKey) { e.preventDefault(); undo(); }
+    else if (mod && (e.key.toLowerCase()==="y" || (e.key.toLowerCase()==="z" && e.shiftKey))) { e.preventDefault(); redo(); }
+    else if (!mod && e.key.toLowerCase()==="b") setTool("brush");
+    else if (!mod && e.key.toLowerCase()==="e") setTool("erase");
+    else if (!mod && e.key.toLowerCase()==="f") setTool("bucket");
+  });
+
+  // ---- variants ----
+  const variantsEl = document.getElementById("variants");
+  function renderVariants() {
+    variantsEl.innerHTML = "";
+    const slot = Features.getSlot(curPose, curFeature);
+    for (const name of Object.keys(slot.variants)) {
+      const b = document.createElement("button");
+      b.className = "variant" + (name===slot.active?" active":"");
+      b.textContent = name;
+      b.onclick = () => { Features.setActiveVariant(curPose, curFeature, name); refreshAll(); };
+      variantsEl.appendChild(b);
+    }
+  }
+  document.getElementById("addVariant").onclick = () => {
+    const name = prompt("new variant name (e.g. 'wink', 'surprised'):");
+    if (name) { Features.addVariant(curPose, curFeature, name); Features.setActiveVariant(curPose, curFeature, name); refreshAll(); }
+  };
+  document.getElementById("delVariant").onclick = () => {
+    const slot = Features.getSlot(curPose, curFeature);
+    if (Features.removeVariant(curPose, curFeature, slot.active)) refreshAll();
+    else flash("can't remove the last variant");
+  };
+
+  // ---- feature display name editing ----
+  const featNameInput = document.getElementById("featNameInput");
+  featNameInput.onchange = () => { Features.setDisplayName(curPose, curFeature, featNameInput.value); refreshAll(); };
+  document.getElementById("featNameReset").onclick = () => {
+    Features.setDisplayName(curPose, curFeature, null);
+    featNameInput.value = Features.getDisplayName(curPose, curFeature);
+    refreshAll();
+  };
+
+  // ---- palette panel ----
+  const pslotsEl = document.getElementById("pslots");
+  function renderPalette() {
+    pslotsEl.innerHTML = "";
+    const slots = Palette.getSlots();
+    slots.forEach((s, i) => {
+      const row = document.createElement("div");
+      row.className = "pslot" + (brushSlot===i ? " active" : "");
+
+      // swatch: click SELECTS this slot for painting (no color picker here)
+      const sw = document.createElement("div");
+      sw.className = "pswatch";
+      sw.style.background = s.hex;
+      sw.title = "select to paint with this color";
+      sw.onclick = () => { brushSlot = i; renderPalette(); };
+
+      // separate edit icon: opens the actual color picker
+      const edit = document.createElement("div");
+      edit.className = "pedit";
+      edit.textContent = "✎";
+      edit.title = "edit this color";
+      const cp = document.createElement("input");
+      cp.type = "color"; cp.value = s.hex;
+      cp.oninput = () => Palette.setHex(s.id, cp.value);
+      cp.onclick = (e) => e.stopPropagation();
+      edit.appendChild(cp);
+
+      const label = document.createElement("input");
+      label.className = "plabel"; label.type = "text";
+      label.value = s.label || s.hex;
+      label.placeholder = s.hex;
+      label.onchange = () => Palette.setLabel(s.id, label.value === s.hex ? "" : label.value);
+      label.onclick = (e) => e.stopPropagation();
+
+      const rm = document.createElement("button");
+      rm.className = "premove"; rm.textContent = "✕";
+      rm.onclick = (e) => { e.stopPropagation(); if (!Palette.removeSlot(s.id)) flash(`keep at least ${Palette.MIN_SLOTS} slots`); };
+
+      row.append(sw, edit, label, rm);
+      pslotsEl.appendChild(row);
+    });
+  }
+  document.getElementById("addSlot").onclick = () => {
+    Palette.addSlot(); // no upper limit — add as many as you like
+  };
+  document.getElementById("eraseTool").onclick = () => { brushSlot = Palette.TRANSPARENT; renderPalette(); };
+  Palette.onChange(() => { renderPalette(); renderStage(); renderFPaint(); renderPoseGrid(); Features.save(); });
+
+  // ---- save / export / import ----
+  const msg = document.getElementById("msg");
+  function flash(m){ msg.textContent=m; setTimeout(()=>msg.textContent="",2200); }
+  document.getElementById("saveBtn").onclick = () => {
+    const ok = Features.save();
+    flash(ok ? "saved to browser ✓" : `save FAILED — ${Features.getLastSaveError()}`);
+  };
+  document.getElementById("exportBtn").onclick = () => { Features.exportFile(); flash("exported .json ✓"); };
+  const fileInput = document.getElementById("fileInput");
+  document.getElementById("importBtn").onclick = () => fileInput.click();
+  fileInput.onchange = async () => {
+    if (!fileInput.files[0]) return;
+    try { await Features.importFile(fileInput.files[0]); refreshAll(); flash("imported ✓"); }
+    catch (e) { flash("import failed: " + e.message); }
+    fileInput.value = "";
+  };
+
+  // ---- copy from neighbor ----
+  document.getElementById("copyAnchorsFrom").onclick = () => {
+    if (isGovernedLocked(curPose, curFeature)) { flash("anchor is rule-computed while locked — unlock to hand-place"); return; }
+    Features.copyAnchorFrom(neighborSel.value, curPose, curFeature); refreshAll();
+  };
+  document.getElementById("copyArtFrom").onclick = () => {
+    const slot = Features.getSlot(neighborSel.value, curFeature);
+    Features.copyVariantFrom(neighborSel.value, curPose, curFeature, slot.active);
+    refreshAll();
+  };
+
+  // ---- refresh orchestration ----
+  let gridTimer=null;
+  // ---- per pose+feature unlock toggle ----
+  const ruleLockPoseFeat = document.getElementById("ruleLockPoseFeat");
+  const unlockCustom = document.getElementById("unlockCustom");
+  const lockExplain = document.getElementById("lockExplain");
+  function renderLockToggle() {
+    const info = ruleInfo(curFeature);
+    if (!info) {
+      ruleLockPoseFeat.textContent = `${curFeature} (not rule-governed)`;
+      unlockCustom.checked = false; unlockCustom.disabled = true;
+      lockExplain.textContent = "this feature type isn't governed by axis rules — always hand-placed.";
+      return;
+    }
+    unlockCustom.disabled = false;
+    ruleLockPoseFeat.textContent = `${curFeature} @ ${curPose}`;
+    const unlocked = AnchorRules.isOverridden(curPose, info.ruleType);
+    unlockCustom.checked = unlocked;
+    lockExplain.textContent = unlocked
+      ? "unlocked: this specific pose+feature ignores the rule — hand-place its anchor and paint its own art freely."
+      : "locked (default): anchor/size/visibility come from the axis + rule below. drag disabled, mirrors the rule's near/far logic.";
+  }
+  unlockCustom.onchange = () => {
+    const info = ruleInfo(curFeature);
+    if (!info) return;
+    AnchorRules.setOverridden(curPose, info.ruleType, unlockCustom.checked);
+    refreshAll();
+  };
+  AnchorRules.onChange(() => { renderLockToggle(); renderHandles(); renderStage(); renderPoseGrid(); saveRules(); });
+
+  // ---- rules panel: one card per rule-governed type ----
+  const rulesPanel = document.getElementById("rulesPanel");
+  function slider(labelText, min, max, step, value, onInput) {
+    const row = document.createElement("div"); row.className = "rule-row";
+    const lbl = document.createElement("span"); lbl.style.width = "88px"; lbl.textContent = labelText;
+    const input = document.createElement("input");
+    input.type = "range"; input.min = min; input.max = max; input.step = step; input.value = value;
+    const val = document.createElement("span"); val.className = "val"; val.textContent = value;
+    input.oninput = () => { val.textContent = input.value; onInput(Number(input.value)); };
+    row.append(lbl, input, val);
+    return row;
+  }
+  function renderRulesPanel() {
+    rulesPanel.innerHTML = "";
+    for (const type of AnchorRules.RULE_TYPES) {
+      const rule = AnchorRules.getRule(type);
+      const card = document.createElement("div"); card.className = "rule-card";
+      const h3 = document.createElement("h3"); h3.textContent = type + "s";
+      card.appendChild(h3);
+
+      card.appendChild(slider("gap from axis", 0, 60, 1, rule.gap, (v) => AnchorRules.setRule(type, { gap: v })));
+      card.appendChild(slider("far shrink", 0.1, 1, 0.05, rule.farShrink, (v) => AnchorRules.setRule(type, { farShrink: v })));
+      card.appendChild(slider("near @ profile", 0.1, 1, 0.05, rule.nearProfileScale, (v) => AnchorRules.setRule(type, { nearProfileScale: v })));
+
+      const hideRow = document.createElement("label"); hideRow.className = "chk";
+      const hideCb = document.createElement("input"); hideCb.type = "checkbox"; hideCb.checked = rule.farHideAtProfile;
+      hideCb.onchange = () => AnchorRules.setRule(type, { farHideAtProfile: hideCb.checked });
+      hideRow.append(hideCb, document.createTextNode(" hide far side at full profile"));
+      card.appendChild(hideRow);
+
+      const snapRow = document.createElement("label"); snapRow.className = "chk";
+      const snapCb = document.createElement("input"); snapCb.type = "checkbox"; snapCb.checked = rule.snapAtProfile;
+      snapCb.onchange = () => AnchorRules.setRule(type, { snapAtProfile: snapCb.checked });
+      snapRow.append(snapCb, document.createTextNode(" snap near side flush at full profile"));
+      card.appendChild(snapRow);
+
+      rulesPanel.appendChild(card);
+    }
+  }
+
+  // ---- AnchorRules persistence (own localStorage key, small payload) ----
+  const RULES_KEY = "featurecomposer_rules_v1";
+  function saveRules() {
+    try { localStorage.setItem(RULES_KEY, JSON.stringify(AnchorRules.serialize())); }
+    catch (e) { console.warn("AnchorRules save failed", e); }
+  }
+  function loadRules() {
+    try {
+      const raw = localStorage.getItem(RULES_KEY);
+      if (raw) AnchorRules.deserialize(JSON.parse(raw));
+    } catch (e) { console.warn("AnchorRules load failed", e); }
+  }
+
+  function scheduleGridSync(){
+    clearTimeout(gridTimer);
+    gridTimer=setTimeout(()=>{
+      renderPoseGrid();
+      if (!Features.save()) flash(`autosave FAILED — ${Features.getLastSaveError()}`);
+    },150);
+  }
+  function refreshAll() {
+    renderPoseGrid(); renderFeatList(); renderStage(); renderHandles(); renderFPaint(); renderVariants(); renderPalette();
+    renderLockToggle(); renderRulesPanel();
+    featNameInput.value = Features.getDisplayName(curPose, curFeature);
+  }
+
+  Features.load();
+  loadRules();
+  refreshAll();
+})();
+</script>
+</body>
+</html>
