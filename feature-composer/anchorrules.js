@@ -80,11 +80,45 @@ const AnchorRules = (() => {
   // Map a rule type to its actual l/r feature ids, e.g. "eye" -> eye_l/eye_r
   const idsFor = (type) => [`${type}_l`, `${type}_r`];
 
+  // ---- face display widths by yaw column ----
+  // At center (col 2) the face spans 50% of the frame; at 3/4 (col 1/3)
+  // 66%; at full profile (col 0/4) 80%. These are the USER-VISIBLE widths;
+  // the canvas drawn by the artist is always TYPES.face.w = 64 px (the
+  // center/minimum width). Wider yaw poses scale the canvas up so the
+  // artist draws once at front size and profile "expands" around it.
+  // The rule faceWidthByYaw (default on) enforces these widths and keeps
+  // the face horizontally centred; toggling it off lets the artist hand-
+  // place the face at its raw canvas size (scale 1).
+  const FACE_DISPLAY_W = [102, 85, 64, 85, 102]; // indices = yaw column 0..4
+
+  function computeFaceScale(poseId) {
+    if (!chainRules.faceWidthByYaw) return 1;
+    return FACE_DISPLAY_W[colOf(poseId)] / Features.TYPES.face.w;
+  }
+  function computeFaceAnchorX(poseId) {
+    if (!chainRules.faceWidthByYaw) return Features.getSlot(poseId, "face").anchor[0];
+    return Math.round((FRAME - FACE_DISPLAY_W[colOf(poseId)]) / 2);
+  }
+
   // ---- face box: the ground truth both reference lines are bound to ----
+  // X: when faceWidthByYaw is on, always centred using the display width
+  //    for this column; otherwise uses the stored anchor.
+  // Y: when faceYLock is on, shared across all yaw columns in a pitch row
+  //    (the center column is authoritative); otherwise uses the stored anchor.
+  // Box width: the DISPLAYED width at this yaw (may differ from canvas w
+  //    when faceWidthByYaw is on), so that midline/glabella clamping stays
+  //    inside the area that's actually visible.
   function faceBox(poseId) {
-    const slot = Features.getSlot(poseId, "face");
-    const { w, h } = Features.TYPES.face;
-    return { x0: slot.anchor[0], y0: slot.anchor[1], x1: slot.anchor[0] + w, y1: slot.anchor[1] + h, w, h };
+    const { h } = Features.TYPES.face;
+    const displayW = chainRules.faceWidthByYaw ? FACE_DISPLAY_W[colOf(poseId)] : Features.TYPES.face.w;
+    const x0 = computeFaceAnchorX(poseId);
+    let y0 = Features.getSlot(poseId, "face").anchor[1];
+    if (chainRules.faceYLock) {
+      const row = rowOf(poseId);
+      const frontPoseId = Features.LAYOUT[row][2]; // col 2 = front
+      y0 = Features.getSlot(frontPoseId, "face").anchor[1];
+    }
+    return { x0, y0, x1: x0 + displayW, y1: y0 + h, w: displayW, h };
   }
 
   // ---- midline: one X per YAW COLUMN (shared across all 3 pitch rows
@@ -147,7 +181,7 @@ const AnchorRules = (() => {
   let rules = {
     eye:  { gap: 6,  farShrink: 0.5, farHideAtProfile: true, nearProfileScale: 0.75, snapAtProfile: true },
     brow: { gap: 6,  farShrink: 0.6, farHideAtProfile: false, nearProfileScale: 0.8,  snapAtProfile: true },
-    ear:  { gap: 40, farShrink: 1.0, farHideAtProfile: true, nearProfileScale: 1.0,  snapAtProfile: false },
+    ear:  { gap: 32, farShrink: 1.0, farHideAtProfile: true, nearProfileScale: 1.0,  snapAtProfile: false },
   };
   function getRule(type) { return { ...rules[type] }; }
   function setRule(type, partial) { rules[type] = { ...rules[type], ...partial }; emit(); }
@@ -158,9 +192,39 @@ const AnchorRules = (() => {
   // paintable. On by default (max constraint); uncheck per type to let
   // left diverge visually while position still follows the shared
   // midline/glabella-line rules (unless THOSE are also unchecked).
-  let artMirror = { eye: true, brow: true, ear: true };
-  function isArtMirrored(type) { return !!artMirror[type]; }
-  function setArtMirrored(type, val) { artMirror[type] = !!val; emit(); }
+  // Per-pose art mirroring: { def: global default, px: { poseId: bool override } }
+  // isArtMirrored(type, poseId?) — poseId optional; falls back to .def
+  // setArtMirrored(type, val, poseId?) — if poseId omitted, sets global default + clears overrides
+  let artMirror = {
+    eye:  { def: true,  px: {} },
+    brow: { def: true,  px: {} },
+    ear:  { def: true,  px: {} },
+  };
+  function isArtMirrored(type, poseId) {
+    const m = artMirror[type];
+    if (!m) return false;
+    if (poseId !== undefined && poseId in m.px) return m.px[poseId];
+    return m.def;
+  }
+  function setArtMirrored(type, val, poseId) {
+    if (!artMirror[type]) return;
+    if (poseId === undefined || poseId === null) {
+      artMirror[type].def = !!val;
+      artMirror[type].px = {};
+    } else {
+      // Store override only when it differs from default
+      if (val === artMirror[type].def) {
+        delete artMirror[type].px[poseId];
+      } else {
+        artMirror[type].px[poseId] = !!val;
+      }
+    }
+    emit();
+  }
+  // Whether this pose has a per-pose override (differs from global default)
+  function hasArtMirrorOverride(type, poseId) {
+    return artMirror[type] ? (poseId in artMirror[type].px) : false;
+  }
 
   // ---- per pose+feature override lock ----
   // Default: LOCKED (rule governs, mirror enforced, left side can't be
@@ -257,7 +321,11 @@ const AnchorRules = (() => {
       const browNaturalTopY = Features.getSlot(poseId, featureType).anchor[1];
       baseY = clampBrowAboveEyes(poseId, browNaturalTopY, effH, eyeTopY);
     } else {
-      baseY = Features.getSlot(poseId, featureType).anchor[1];
+      // ear — optionally snap vertical center to the glabella line (ear
+      // height ≈ eye height, anatomically). effH already accounts for scale.
+      baseY = (type === "ear" && chainRules.earsAtGlabella)
+        ? getGlabellaLine(poseId) - effH / 2
+        : Features.getSlot(poseId, featureType).anchor[1];
     }
 
     // At full profile with snapAtProfile: the near-side instance sits
@@ -273,7 +341,12 @@ const AnchorRules = (() => {
     // naturally lands snug against it — no special case needed.
     const x = sideKey === "r" ? mid + gapNow : mid - gapNow - effW;
 
-    return [Math.round(x), Math.round(baseY)];
+    // Clamp result so the feature can never stray outside the composition
+    // frame, regardless of gap slider value. The gap slider is NOT changed
+    // — only the computed position is capped at the frame boundary.
+    const clampedX = Math.max(0, Math.min(FRAME - effW, Math.round(x)));
+    const clampedY = Math.max(0, Math.min(FRAME - effH, Math.round(baseY)));
+    return [clampedX, clampedY];
   }
 
   // ---- single (non-bilateral) governed features: nose, mouth ----
@@ -292,8 +365,32 @@ const AnchorRules = (() => {
       const noseH = Features.TYPES.nose.h;
       topY = clampMouthBelowNose(poseId, topY, noseTopY, noseH);
     }
-    const x = Math.round(mid - w / 2); // centered on the midline horizontally
-    return [x, Math.round(topY)];
+    // Yaw shift: at profile/quarter poses the nose and mouth offset toward
+    // the near (protruding) side. centerFrac is the fraction of the feature
+    // width that sits LEFT of the midline — 0.5 = centered, 0 = left edge
+    // flush with midline (entirely right of it at right profile), 1 = right
+    // edge flush (entirely left at left profile).
+    //   turn = col-2:  -2 (pl) -1 (ql) 0 (front) +1 (qr) +2 (pr)
+    //   centerFrac = 0.5 - turn * shift
+    // With default noseYawShift=0.25: at pr centerFrac=0 → nose exclusively
+    // right of midline; at pl centerFrac=1 → exclusively left. ✓
+    const { turn } = yawInfo(poseId);
+    const shift = type === "nose" ? chainRules.noseYawShift : chainRules.mouthYawShift;
+    // Nose protrudes toward the near/forward side: left edge at midline at
+    // full profile → centerFrac = 0.5 - turn*shift.
+    // Mouth recedes behind the nose tip, sitting on the far side of the
+    // midline: right edge at midline at full profile → centerFrac = 0.5 + turn*shift.
+    // With shift=0.25 at full right profile (turn=+2):
+    //   nose: centerFrac=0  → x=mid      → left edge flush, entirely right ✓
+    //   mouth: centerFrac=1 → x=mid-w    → right edge flush, entirely left ✓
+    const centerFrac = type === "nose"
+      ? Math.max(0, Math.min(1, 0.5 - turn * shift))
+      : Math.max(0, Math.min(1, 0.5 + turn * shift));
+    // Clamp to frame — nose and mouth can never go partially out of bounds
+    // regardless of yaw shift or slider values.
+    const x = Math.max(0, Math.min(FRAME - w, Math.round(mid - w * centerFrac)));
+    const y = Math.max(0, Math.min(FRAME - h, Math.round(topY)));
+    return [x, y];
   }
 
   // ---- vertical anatomical chain ----
@@ -310,6 +407,27 @@ const AnchorRules = (() => {
     browGap: 2,          // px between brow's bottom and eye's top, when constrained
     noseBelowGlabella: true,
     mouthBelowNose: true,
+    // Yaw shift: how much the horizontal centering of nose/mouth moves per
+    // turn unit (turn = col-2, range -2..+2). At shift=0.25 and full right
+    // profile (turn=+2), centerFrac = 0.5 - 2*0.25 = 0 → nose left edge
+    // flush with midline, entirely right of it. Mirror logic for left profile.
+    noseYawShift: 0.25,
+    mouthYawShift: 0.25,
+    // Ear vertical: snap ear centers to the glabella line instead of using
+    // their stored Y anchor. Anatomically ears sit at roughly eye height.
+    earsAtGlabella: true,
+    // Face Y lock: the face box's vertical position is shared across all 5
+    // yaw columns within a pitch row — turning left/right doesn't move the
+    // head up/down. The center column (front pose) is the authority for each
+    // row's Y; all other yaw poses in that row use the same Y. The face X
+    // remains free so it can shift horizontally with yaw as needed.
+    faceYLock: true,
+    // Face width by yaw: display the face at 64 / 85 / 102 px for center /
+    // 3/4 / profile columns respectively (50 / 66 / 80% of the 128px frame),
+    // always horizontally centred. The artist's canvas stays at 64 px (the
+    // center width) and wider poses scale it up. Toggle off to hand-place
+    // and size the face freely at its raw canvas dimensions.
+    faceWidthByYaw: true,
   };
   function getChainRules() { return { ...chainRules }; }
   function setChainRule(partial) { chainRules = { ...chainRules, ...partial }; emit(); }
@@ -342,6 +460,27 @@ const AnchorRules = (() => {
     return Math.max(mouthTopY, noseBottom);
   }
 
+  // ---- reset to defaults (preserves pixel art — only rules/anchors) ----
+  const DEFAULT_RULES = {
+    eye:  { gap: 6,  farShrink: 0.5, farHideAtProfile: true,  nearProfileScale: 0.75, snapAtProfile: true  },
+    brow: { gap: 6,  farShrink: 0.6, farHideAtProfile: false, nearProfileScale: 0.8,  snapAtProfile: true  },
+    ear:  { gap: 40, farShrink: 1.0, farHideAtProfile: true,  nearProfileScale: 1.0,  snapAtProfile: false },
+  };
+  const DEFAULT_CHAIN = {
+    eyesBelowGlabella: true, browsAboveEyes: true, browGap: 2,
+    noseBelowGlabella: true, mouthBelowNose: true,
+    noseYawShift: 0.25, mouthYawShift: 0.25, earsAtGlabella: true, faceYLock: true, faceWidthByYaw: true,
+  };
+  function resetToDefaults() {
+    midlineFracByCol  = DEFAULT_MIDLINE_FRAC_BY_COL.slice();
+    glabellaFracByRow = [DEFAULT_GLABELLA_FRAC, DEFAULT_GLABELLA_FRAC, DEFAULT_GLABELLA_FRAC];
+    rules      = JSON.parse(JSON.stringify(DEFAULT_RULES));
+    chainRules = { ...DEFAULT_CHAIN };
+    overrides  = {};
+    artMirror  = { eye: { def: true, px: {} }, brow: { def: true, px: {} }, ear: { def: true, px: {} } };
+    emit();
+  }
+
   const listeners = [];
   function emit() { listeners.forEach((fn) => fn()); }
   function onChange(fn) { listeners.push(fn); }
@@ -352,7 +491,7 @@ const AnchorRules = (() => {
       glabellaFracByRow: glabellaFracByRow.slice(),
       rules: JSON.parse(JSON.stringify(rules)),
       overrides: { ...overrides },
-      artMirror: { ...artMirror },
+      artMirror: JSON.parse(JSON.stringify(artMirror)),
       chainRules: { ...chainRules },
     };
   }
@@ -362,7 +501,18 @@ const AnchorRules = (() => {
     if (data.glabellaFracByRow) glabellaFracByRow = data.glabellaFracByRow.slice();
     if (data.rules) rules = JSON.parse(JSON.stringify(data.rules));
     if (data.overrides) overrides = { ...data.overrides };
-    if (data.artMirror) artMirror = { ...data.artMirror };
+    if (data.artMirror) {
+      // Migrate old boolean format: { eye: true } → new format
+      const raw = data.artMirror;
+      artMirror = {};
+      for (const t of ["eye","brow","ear"]) {
+        if (raw[t] && typeof raw[t] === "object") {
+          artMirror[t] = { def: !!raw[t].def, px: { ...(raw[t].px||{}) } };
+        } else {
+          artMirror[t] = { def: !!raw[t], px: {} };
+        }
+      }
+    }
     if (data.chainRules) chainRules = { ...chainRules, ...data.chainRules };
     emit();
   }
@@ -372,9 +522,10 @@ const AnchorRules = (() => {
     getMidline, setMidline, getGlabellaLine, setGlabellaLine, computeFaceOrigin,
     getRule, setRule,
     isOverridden, setOverridden,
-    isArtMirrored, setArtMirrored,
+    isArtMirrored, setArtMirrored, hasArtMirrorOverride,
     getChainRules, setChainRule,
     computeAnchor, computeSingleAnchor, computeSize, isHidden,
-    onChange, serialize, deserialize,
+    computeFaceScale, computeFaceAnchorX, FACE_DISPLAY_W,
+    onChange, serialize, deserialize, resetToDefaults,
   };
 })();

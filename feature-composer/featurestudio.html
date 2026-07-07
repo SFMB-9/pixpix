@@ -40,6 +40,18 @@
   .featlist{display:flex;flex-direction:column;gap:3px;background:var(--panel);border-radius:8px;padding:8px;width:190px;max-height:520px;overflow-y:auto}
   .featlist button{text-align:left;width:100%;font-size:10px;line-height:1.3}
   .featlist button.sel{border-color:var(--accent);color:var(--accent)}
+  .feat-pair{display:flex;gap:2px;align-items:stretch}
+  .feat-pair .feat-side{flex:1;text-align:center;padding:4px 2px;font-size:10px;min-width:0}
+  .feat-chain-wrap{display:flex;align-items:center;gap:3px;margin:0 5px}
+  .feat-chain-warn{font-size:9px;color:#e8a040;cursor:default;line-height:1}
+  .feat-chain-btn{flex:0 0 18px;padding:0;font-size:11px;color:var(--dim);border-color:var(--line);display:flex;align-items:center;justify-content:center;border-radius:4px}
+  .feat-chain-btn.linked{color:var(--accent);border-color:var(--accent)}
+  .feat-chain-btn.pose-override{border-style:dashed}
+  .feat-type-label{font-size:8px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em;padding:4px 2px 1px;user-select:none}
+  .feat-side.hidden-at-pose{opacity:0.3;text-decoration:line-through}
+  .cont-mode-btns{display:flex;gap:4px}
+  .cont-mode-btns button{font-size:10px;padding:3px 7px}
+  .cont-mode-btns button.active{border-color:var(--accent);color:var(--accent)}
   .featname-edit{display:flex;gap:4px}
   .featname-edit input{flex:1;font-size:11px}
 
@@ -88,6 +100,59 @@
   .plabel:focus{outline:1px solid var(--accent);border-radius:3px}
   .premove{font-size:10px;color:var(--dim);background:transparent;border:none;cursor:pointer;padding:2px 5px}
   .premove:hover{color:#e05050}
+
+  /* ---- custom toggle (replaces browser checkbox) ---- */
+  .chk input[type=checkbox]{
+    appearance:none;-webkit-appearance:none;
+    width:22px;height:12px;background:#2a2a35;border:1px solid var(--line);
+    border-radius:6px;cursor:pointer;flex-shrink:0;
+    position:relative;transition:background .15s,border-color .15s;vertical-align:middle;
+    margin-right:3px;
+  }
+  .chk input[type=checkbox]::after{
+    content:'';position:absolute;width:8px;height:8px;background:var(--dim);
+    border-radius:50%;top:1px;left:1px;transition:transform .15s,background .15s;
+  }
+  .chk input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
+  .chk input[type=checkbox]:checked::after{transform:translateX(10px);background:#101014}
+
+  /* ---- custom range slider ---- */
+  input[type=range]{
+    appearance:none;-webkit-appearance:none;
+    height:3px;background:var(--line);border:none;border-radius:2px;
+    cursor:pointer;outline:none;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    appearance:none;-webkit-appearance:none;
+    width:12px;height:12px;border-radius:50%;
+    background:var(--accent);cursor:pointer;border:none;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:12px;height:12px;border-radius:50%;
+    background:var(--accent);cursor:pointer;border:none;
+  }
+  input[type=range]::-ms-thumb{
+    width:12px;height:12px;border-radius:50%;
+    background:var(--accent);cursor:pointer;border:none;
+  }
+
+  /* ---- brush / tool panel ---- */
+  .tool-panel{background:var(--panel);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;width:280px}
+  .tool-row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+  .tool-group{display:flex;gap:2px}
+  .tool-btn{width:30px;height:30px;padding:0;display:flex;align-items:center;justify-content:center;font-size:14px;border-radius:5px;flex-shrink:0}
+  .tool-btn.active{border-color:var(--accent);color:var(--accent);background:#26261a}
+  .tool-label{font-size:9px;color:var(--dim);text-transform:uppercase;letter-spacing:.07em;margin-bottom:1px}
+  .size-btn{width:22px;height:22px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:4px}
+  .size-btn.active{border-color:var(--accent);color:var(--accent)}
+  .size-dot{background:var(--text);border-radius:50%;pointer-events:none}
+  .shape-btn{width:26px;height:26px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:4px}
+  .shape-btn.active{border-color:var(--accent);color:var(--accent)}
+  .color-well{width:26px;height:26px;border-radius:5px;border:2px solid var(--accent);flex-shrink:0}
+  .mini-palette{display:flex;gap:4px;flex-wrap:wrap}
+  .mini-swatch{width:22px;height:22px;border-radius:4px;border:1px solid var(--line);cursor:pointer;flex-shrink:0;position:relative}
+  .mini-swatch.active::after{content:'';position:absolute;inset:2px;border-radius:2px;border:1px solid #fff;pointer-events:none}
+  .mini-swatch.transparent-swatch{background:repeating-conic-gradient(#333 0% 25%,#555 0% 50%) 0 0/8px 8px}
 </style>
 </head>
 <body>
@@ -96,7 +161,10 @@
     <div><h1>feature composer</h1><div class="sub">each feature is drawn once per pose on its own fixed-size
     canvas, positioned by anchor. pixels reference the 5-color palette by slot — recolor a slot, everything using it updates.</div></div>
 
-    <div class="sub" style="margin:0">15 poses — click to select</div>
+    <div style="display:flex;align-items:baseline;gap:8px;margin:0 0 4px">
+      <span class="sub" style="margin:0">15 poses — click to select</span>
+      <span id="filePath" style="font-size:10px;color:var(--dim)"></span>
+    </div>
     <div class="posegrid" id="posegrid"></div>
 
     <div class="row">
@@ -104,12 +172,14 @@
       <button id="copyArtFrom">copy art from →</button>
       <select id="neighborSel"></select>
     </div>
-    <div class="row" style="border-top:1px solid var(--line);padding-top:8px">
-      <button id="saveBtn">save (browser)</button>
-      <button id="exportBtn">export file…</button>
-      <button id="importBtn">import file…</button>
+    <div class="row" style="border-top:1px solid var(--line);padding-top:8px;flex-wrap:wrap;gap:4px">
+      <button id="openBtn" title="Open project file (Ctrl+O)">Open…</button>
+      <button id="saveBtn" title="Save to current file (Ctrl+S)">Save</button>
+      <button id="saveAsBtn" title="Save to a new file">Save As…</button>
+      <button id="reopenBtn" style="display:none;color:var(--accent)"></button>
       <input type="file" id="fileInput" accept=".json,application/json" hidden/>
-      <span id="msg" style="color:var(--dim);font-size:10px"></span>
+      <button id="resetRulesBtn" title="reset all anchor rules and overrides to defaults — pixel art is preserved" style="color:#e05050;border-color:#6a2020">reset rules</button>
+      <button id="resetAnchorsBtn" title="reset all anchor positions to defaults — pixel art is preserved" style="color:#e05050;border-color:#6a2020">reset anchors</button>
     </div>
     <div class="row" style="border-top:1px solid var(--line);padding-top:8px">
       <label class="chk"><input type="checkbox" id="poseMirrorLock" checked/> mirror right → left poses (freezes all 6 left-column poses)</label>
@@ -126,14 +196,25 @@
     <label class="chk"><input type="checkbox" id="showBg" checked/> show background in composition</label>
     <label class="chk"><input type="checkbox" id="showMidline" checked/> show midline (drag to move)</label>
     <label class="chk"><input type="checkbox" id="showGlabellaLine" checked/> show glabella line (drag to move — shared across the whole row)</label>
+    <label class="chk"><input type="checkbox" id="flattenAlias"/> flatten to palette (no anti-alias)</label>
 
-    <div class="sub" style="margin:10px 0 0">continuous test — drag to preview anchor interpolation live (sprite still nearest-pose)</div>
+    <div class="sub" style="margin:10px 0 0">continuous test — drag to preview anchor interpolation live</div>
     <div class="row">
       <label class="chk"><input type="checkbox" id="contMode"/> continuous mode</label>
       <span id="contReadout" style="color:var(--dim);font-size:10px"></span>
     </div>
+    <div id="contModeBtns" style="display:none;flex-direction:column;gap:6px">
+      <div class="rule-row" style="gap:8px">
+        <span style="white-space:nowrap">sprite blend</span>
+        <input type="range" id="contBlendSlider" min="0" max="100" value="0" style="flex:1"/>
+        <span class="val" id="contBlendVal">0%</span>
+      </div>
+    </div>
     <div class="pad-wrap">
-      <div class="pad" id="contPad"><div class="paddot" id="contDot"></div></div>
+      <div class="pad" id="contPad" style="position:relative;overflow:hidden">
+        <canvas id="padCanvas" width="220" height="132" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated"></canvas>
+        <div class="paddot" id="contDot"></div>
+      </div>
     </div>
   </div>
 
@@ -163,11 +244,14 @@
         <div class="sub" style="margin:0" id="fpaintTitle">—</div>
         <div class="row">
           <label class="chk"><input type="checkbox" id="showGrid"/> pixel grid</label>
+          <label class="chk"><input type="checkbox" id="showBelow"/> below</label>
+          <label class="chk"><input type="checkbox" id="showAbove"/> above</label>
           <span class="zoom-readout" id="zoomReadout"></span>
         </div>
         <div class="fpaint-canvas-wrap">
           <div class="fpaint-inner" id="fpaintInner">
             <canvas id="fpaint"></canvas>
+            <canvas id="fabove" style="position:absolute;inset:0;pointer-events:none;image-rendering:pixelated"></canvas>
             <canvas id="fgrid" style="position:absolute;inset:0;pointer-events:none"></canvas>
           </div>
         </div>
@@ -177,22 +261,56 @@
       </div>
     </div>
 
-    <div class="palette-panel">
-      <div class="sub" style="margin:0">palette (shared, up to 5 — click a slot to paint with it)</div>
-      <div id="pslots"></div>
-      <div class="row">
-        <button id="addSlot">+ slot</button>
-        <button id="brushTool" class="active" title="brush (B)">brush</button>
-        <button id="eraseTool" title="eraser (E)">eraser</button>
-        <button id="bucketTool" title="bucket fill (F)">bucket</button>
+    <div class="tool-panel">
+      <!-- Active color + mini palette -->
+      <div class="tool-label">palette</div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <div class="color-well" id="activeColorWell" title="active color"></div>
+        <div class="mini-palette" id="miniPalette"></div>
+        <button id="addSlot" style="padding:3px 7px;font-size:10px" title="add palette slot">+</button>
       </div>
-      <div class="row">
-        <button id="undoBtn" title="undo (Ctrl+Z)">↶ undo</button>
-        <button id="redoBtn" title="redo (Ctrl+Shift+Z)">↷ redo</button>
+      <!-- Tools -->
+      <div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap">
+        <div>
+          <div class="tool-label">tool</div>
+          <div class="tool-group">
+            <button class="tool-btn active" id="brushTool" title="brush (B)">✏</button>
+            <button class="tool-btn" id="eraseTool" title="eraser (E)">⌫</button>
+            <button class="tool-btn" id="bucketTool" title="bucket fill (F)">🪣</button>
+          </div>
+        </div>
+        <div>
+          <div class="tool-label">size</div>
+          <div class="tool-group" id="sizeBtns">
+            <button class="size-btn active" data-sz="1" title="1px"><div class="size-dot" style="width:3px;height:3px"></div></button>
+            <button class="size-btn" data-sz="2" title="3px"><div class="size-dot" style="width:6px;height:6px"></div></button>
+            <button class="size-btn" data-sz="3" title="5px"><div class="size-dot" style="width:10px;height:10px"></div></button>
+          </div>
+        </div>
+        <div>
+          <div class="tool-label">shape</div>
+          <div class="tool-group" id="shapeBtns">
+            <button class="shape-btn active" data-sh="square" title="square brush">▪</button>
+            <button class="shape-btn" data-sh="circle" title="round brush">●</button>
+          </div>
+        </div>
+      </div>
+      <!-- Full palette slots (color + label + remove) -->
+      <div class="tool-label" style="margin-top:2px">colors</div>
+      <div id="pslots"></div>
+      <!-- Undo / redo -->
+      <div class="tool-row" style="border-top:1px solid var(--line);padding-top:6px;margin-top:2px">
+        <button id="undoBtn" title="undo (Ctrl+Z)" style="flex:1">↶ undo</button>
+        <button id="redoBtn" title="redo (Ctrl+Shift+Z)" style="flex:1">↷ redo</button>
       </div>
     </div>
   </div>
 
+<div id="toastContainer" style="
+  position:fixed;bottom:18px;right:18px;
+  display:flex;flex-direction:column;align-items:flex-end;gap:6px;
+  pointer-events:none;z-index:9999;
+"></div>
 <script src="palette.js"></script>
 <script src="features.js"></script>
 <script src="anchorrules.js"></script>
@@ -226,6 +344,7 @@
       const ctx2 = cv.getContext("2d");
       if (isPoseFrozen(id)) renderMirroredPreview(ctx2, id, skip);
       else Composer.render(ctx2, id, {}, skip);
+      if (flattenAlias) posterizeCtx(ctx2, FRAME, FRAME);
       cell.classList.toggle("sel", id === curPose);
       cell.classList.toggle("frozen", isPoseFrozen(id));
     }
@@ -234,16 +353,165 @@
   const neighborSel = document.getElementById("neighborSel");
   Features.POSE_IDS.forEach((id) => neighborSel.add(new Option(id, id)));
 
-  // ---- feature list (display names) ----
+  // ---- feature list (display names, bilateral pairs side-by-side) ----
   const featlist = document.getElementById("featlist");
+
+  // Layout: bilateral pairs share a row with a chain (mirror) toggle in the
+  // centre. Singleton features span the full width as before.
+  const FEAT_LAYOUT = [
+    { single: "background" },
+    { single: "hair" },
+    { pair: "ear",  ids: ["ear_l",  "ear_r"]  },
+    { single: "hair_front" },
+    { single: "face" },
+    { pair: "brow", ids: ["brow_l", "brow_r"] },
+    { pair: "eye",  ids: ["eye_l",  "eye_r"]  },
+    { single: "nose" },
+    { single: "mouth" },
+  ];
+
   function renderFeatList() {
     featlist.innerHTML = "";
-    for (const type of Features.TYPE_IDS) {
-      const b = document.createElement("button");
-      b.textContent = Features.getDisplayName(curPose, type);
-      b.className = type === curFeature ? "sel" : "";
-      b.onclick = () => { curFeature = type; refreshAll(); };
-      featlist.appendChild(b);
+
+    for (const row of FEAT_LAYOUT) {
+      if (row.single) {
+        const type = row.single;
+        const b = document.createElement("button");
+        b.textContent = Features.getDisplayName(curPose, type);
+        b.className = type === curFeature ? "sel" : "";
+        b.onclick = () => { curFeature = type; refreshAll(); };
+        featlist.appendChild(b);
+
+      } else {
+        // Type label above the pair
+        const lbl = document.createElement("div");
+        lbl.className = "feat-type-label";
+        lbl.textContent = Features.TYPES[row.ids[0]].label + "s";
+        featlist.appendChild(lbl);
+
+        const pairEl = document.createElement("div");
+        pairEl.className = "feat-pair";
+
+        const [idL, idR] = row.ids;
+        const ruleType = row.pair;
+        // Per-pose mirroring: state for current pose
+        const mirrored = AnchorRules.isArtMirrored(ruleType, curPose);
+        const poseHasOverride = AnchorRules.hasArtMirrorOverride(ruleType, curPose);
+
+        // Pixel-content analysis for merge UI
+        const isEmpty = arr => !arr || arr.every(v => v === Palette.TRANSPARENT);
+        const slotL = Features.getSlot(curPose, idL), slotR = Features.getSlot(curPose, idR);
+        const pxL = slotL.variants[slotL.active], pxR = slotR.variants[slotR.active];
+        const lEmpty = isEmpty(pxL), rEmpty = isEmpty(pxR);
+        const pixelsDiffer = !mirrored && !lEmpty && !rEmpty && pxL && pxR &&
+          pxL.length === pxR.length && !pxL.every((v, i) => v === pxR[i]);
+        // Exactly one side is empty — arrow shows auto-merge direction
+        const oneSideEmpty = !mirrored && (lEmpty !== rEmpty);
+
+        const makeSideBtn = (id) => {
+          const side = id.endsWith("_l") ? "l" : "r";
+          const isHidden = AnchorRules.isHidden(curPose, side, ruleType);
+          const b = document.createElement("button");
+          b.className = "feat-side" + (id === curFeature ? " sel" : "") + (isHidden ? " hidden-at-pose" : "");
+          b.textContent = id.endsWith("_l") ? "L" : "R";
+          b.title = Features.getDisplayName(curPose, id) + (isHidden ? " — hidden at this pose" : "");
+          b.onclick = () => { curFeature = id; refreshAll(); };
+          return b;
+        };
+
+        // Chain / equal button — toggles per-pose mirroring
+        const chainBtn = document.createElement("button");
+        chainBtn.className = "feat-chain-btn" + (mirrored ? " linked" : "")
+          + (poseHasOverride ? " pose-override" : "");
+        chainBtn.textContent = mirrored ? "=" : "÷";
+        chainBtn.title = mirrored
+          ? `mirrored at ${curPose} — click to draw independently`
+          : `independent at ${curPose} — click to mirror`;
+        chainBtn.onclick = () => {
+          if (mirrored) {
+            AnchorRules.setArtMirrored(ruleType, false, curPose);
+            refreshAll();
+          } else if (oneSideEmpty) {
+            // Auto-copy from data side → empty side, then chain
+            if (lEmpty) {
+              // R has data; L will just show R flipped — no copy needed, just chain
+            } else {
+              // L has data, R is empty → copy L → R for all poses
+              for (const id of Features.POSE_IDS) {
+                const ls = Features.getSlot(id, idL);
+                Features.copyVariantFrom(id, id, idR, ls.active);
+              }
+            }
+            AnchorRules.setArtMirrored(ruleType, true, curPose);
+            refreshAll();
+          } else if (!pixelsDiffer) {
+            AnchorRules.setArtMirrored(ruleType, true, curPose);
+            refreshAll();
+          } else {
+            flashChoice(
+              `${ruleType} at ${curPose}: L and R differ — which side wins?`,
+              [
+                { label: "keep R → L", action: () => {
+                    for (const id of Features.POSE_IDS) {
+                      const rs = Features.getSlot(id, idR);
+                      Features.copyVariantFrom(id, id, idL, rs.active);
+                    }
+                    AnchorRules.setArtMirrored(ruleType, true, curPose);
+                    refreshAll();
+                  }
+                },
+                { label: "keep L → R", action: () => {
+                    for (const id of Features.POSE_IDS) {
+                      const ls = Features.getSlot(id, idL);
+                      Features.copyVariantFrom(id, id, idR, ls.active);
+                    }
+                    AnchorRules.setArtMirrored(ruleType, true, curPose);
+                    refreshAll();
+                  }
+                },
+              ]
+            );
+          }
+        };
+
+        // Wrap chain button + indicator
+        const chainWrap = document.createElement("div");
+        chainWrap.className = "feat-chain-wrap";
+        chainWrap.appendChild(chainBtn);
+
+        if (!mirrored) {
+          const indicator = document.createElement("span");
+          indicator.className = "feat-chain-warn";
+          if (oneSideEmpty) {
+            // Arrow pointing toward the empty side
+            indicator.textContent = lEmpty ? "←" : "→";
+            indicator.title = lEmpty
+              ? "R has data, L is empty — click ÷ to chain (L will show R flipped)"
+              : "L has data, R is empty — click ÷ to copy L→R and chain";
+            indicator.style.color = "#6ab0ff";
+          } else if (pixelsDiffer) {
+            indicator.textContent = "⚠";
+            indicator.title = "L and R pixels differ — click ÷ to resolve";
+          }
+          if (indicator.textContent) chainWrap.appendChild(indicator);
+        }
+
+        // "all poses" propagate button — appears when there's a per-pose override
+        if (poseHasOverride) {
+          const allBtn = document.createElement("button");
+          allBtn.style.cssText = "font-size:8px;padding:1px 4px;border-radius:3px;color:var(--dim);border-color:var(--line);margin-left:1px";
+          allBtn.textContent = "∀";
+          allBtn.title = `apply ${mirrored ? "chained" : "independent"} to all poses`;
+          allBtn.onclick = () => {
+            AnchorRules.setArtMirrored(ruleType, mirrored); // clear per-pose, set global
+            refreshAll();
+          };
+          chainWrap.appendChild(allBtn);
+        }
+
+        pairEl.append(makeSideBtn(idL), chainWrap, makeSideBtn(idR));
+        featlist.appendChild(pairEl);
+      }
     }
   }
 
@@ -255,7 +523,9 @@
   document.getElementById("showHandles").onchange = (e) => { showHandles = e.target.checked; renderHandles(); };
 
   let showBg = true;
+  let flattenAlias = false;
   document.getElementById("showBg").onchange = (e) => { showBg = e.target.checked; renderStage(); renderPoseGrid(); };
+  document.getElementById("flattenAlias").onchange = (e) => { flattenAlias = e.target.checked; renderStage(); renderPoseGrid(); };
   let showMidline = true, showGlabellaLine = true;
   document.getElementById("showMidline").onchange = (e) => { showMidline = e.target.checked; renderHandles(); };
   document.getElementById("showGlabellaLine").onchange = (e) => { showGlabellaLine = e.target.checked; renderHandles(); };
@@ -277,10 +547,44 @@
   };
   { const saved = localStorage.getItem("fc_posemirrorlock"); if (saved !== null) { poseMirrorLock = saved === "1"; poseMirrorLockCb.checked = poseMirrorLock; } }
 
+  let contBlend = 0; // 0=nearest-sprite, 1=full bilinear morph
+  const contModeBtns = document.getElementById("contModeBtns");
+  const contBlendSlider = document.getElementById("contBlendSlider");
+  const contBlendVal = document.getElementById("contBlendVal");
+  contBlendSlider.oninput = () => {
+    contBlend = contBlendSlider.value / 100;
+    contBlendVal.textContent = contBlendSlider.value + "%";
+    renderStage();
+  };
+
+  // ---- palette posterize (flatten anti-aliased pixels to nearest color) ----
+  // Builds a lookup from each slot's hex to [r,g,b] once per call.
+  function posterizeCtx(ctx, w, h) {
+    const slots = Palette.getSlots();
+    const palette = slots.map(s => {
+      const hex = s.hex || "#000000";
+      return [parseInt(hex.slice(1,3),16), parseInt(hex.slice(3,5),16), parseInt(hex.slice(5,7),16)];
+    });
+    const img = ctx.getImageData(0, 0, w, h);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i+3] < 128) { d[i]=d[i+1]=d[i+2]=d[i+3]=0; continue; }
+      // Find nearest palette color by squared RGB distance
+      let bestDist = Infinity, bestR = 0, bestG = 0, bestB = 0;
+      const pr = d[i], pg = d[i+1], pb = d[i+2];
+      for (const [cr,cg,cb] of palette) {
+        const dist = (pr-cr)**2 + (pg-cg)**2 + (pb-cb)**2;
+        if (dist < bestDist) { bestDist = dist; bestR=cr; bestG=cg; bestB=cb; }
+      }
+      d[i]=bestR; d[i+1]=bestG; d[i+2]=bestB; d[i+3]=255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
   function renderStage() {
     const skip = showBg ? [] : ["background"];
     if (contMode) {
-      const r = Composer.renderContinuous(sctx, contYaw, contPitch, {}, skip);
+      const r = Composer.renderContinuous(sctx, contYaw, contPitch, {}, skip, contBlend);
       contReadout.textContent = `col ${r.col.toFixed(2)} row ${r.row.toFixed(2)} — sprite from ${r.spritePose}`;
     } else if (poseMirrorLock && isMirroredLeftPose(curPose)) {
       // frozen: render the source pose's composition, mirrored, so the
@@ -291,6 +595,7 @@
       Composer.render(sctx, curPose, {}, skip);
       contReadout.textContent = "";
     }
+    if (flattenAlias) posterizeCtx(sctx, FRAME, FRAME);
   }
 
   // Draw the mirror-locked left pose by rendering its source pose then
@@ -315,13 +620,88 @@
   const pad = document.getElementById("contPad");
   const dot = document.getElementById("contDot");
   const PAD_YAW_RANGE = 0.20, PAD_PITCH_RANGE = 0.16;
-  contModeCb.onchange = () => { contMode = contModeCb.checked; renderStage(); renderHandles(); };
+  contModeCb.onchange = () => {
+    contMode = contModeCb.checked;
+    contModeBtns.style.display = contMode ? "flex" : "none";
+    // Recompute cursor fraction to redraw pad canvas (or clear it when off)
+    const curFx = (PAD_YAW_RANGE - contYaw) / (PAD_YAW_RANGE * 2);
+    const curFy = (contPitch + PAD_PITCH_RANGE) / (PAD_PITCH_RANGE * 2);
+    renderPadCanvas(curFx, curFy);
+    renderStage(); renderHandles();
+  };
   function padToPose(fx, fy) {
     contYaw = PAD_YAW_RANGE - fx * PAD_YAW_RANGE * 2;
     contPitch = -PAD_PITCH_RANGE + fy * PAD_PITCH_RANGE * 2;
     dot.style.left = (fx*220) + "px"; dot.style.top = (fy*132) + "px";
+    renderPadCanvas(fx, fy);
     renderStage(); renderHandles();
   }
+  // ---- pad canvas: 15 pose dots + bilinear weight lines ----
+  const padCanvas = document.getElementById("padCanvas");
+  const padCtx = padCanvas.getContext("2d");
+  // Pose dot positions (col*55, row*66) — matches yawPitchToGrid mapping
+  // where col = 4*fx and row = 2*fy on the 220x132 pad.
+  const PAD_W = 220, PAD_H = 132;
+  const poseDotX = (c) => c * (PAD_W / 4);
+  const poseDotY = (r) => r * (PAD_H / 2);
+
+  function renderPadCanvas(fx, fy) {
+    if (!contMode) { padCtx.clearRect(0, 0, PAD_W, PAD_H); return; }
+    padCtx.clearRect(0, 0, PAD_W, PAD_H);
+
+    const { col, row } = Composer.yawPitchToGrid(contYaw, contPitch);
+    const c0 = Math.floor(col), r0 = Math.floor(row);
+    const c1 = Math.min(4, c0 + 1), r1 = Math.min(2, r0 + 1);
+    const tx = col - c0, ty = row - r0;
+    const weights = [
+      { c: c0, r: r0, w: (1-tx)*(1-ty) },
+      { c: c1, r: r0, w:    tx *(1-ty) },
+      { c: c0, r: r1, w: (1-tx)*ty     },
+      { c: c1, r: r1, w:    tx *ty     },
+    ];
+    const curX = fx * PAD_W, curY = fy * PAD_H;
+
+    // Draw lines from cursor to each weighted corner
+    for (const { c, r, w: wt } of weights) {
+      if (wt < 0.005) continue;
+      padCtx.beginPath();
+      padCtx.moveTo(curX, curY);
+      padCtx.lineTo(poseDotX(c), poseDotY(r));
+      padCtx.strokeStyle = `rgba(255,210,63,${(wt * 0.7).toFixed(2)})`;
+      padCtx.lineWidth = wt * 2.5;
+      padCtx.stroke();
+    }
+
+    // Draw 15 pose dots
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 5; c++) {
+        const x = poseDotX(c), y = poseDotY(r);
+        const wt = weights.find(e => e.c === c && e.r === r)?.w ?? 0;
+        const isActive = wt > 0.005;
+        // Ring for active/weighted dots
+        if (isActive) {
+          padCtx.beginPath();
+          padCtx.arc(x, y, 5 + wt * 3.5, 0, Math.PI * 2);
+          padCtx.strokeStyle = `rgba(255,210,63,${(0.3 + wt * 0.7).toFixed(2)})`;
+          padCtx.lineWidth = 1;
+          padCtx.stroke();
+        }
+        // Dot fill
+        padCtx.beginPath();
+        padCtx.arc(x, y, isActive ? 3.5 : 2.5, 0, Math.PI * 2);
+        padCtx.fillStyle = isActive
+          ? `rgba(255,210,63,${(0.5 + wt * 0.5).toFixed(2)})`
+          : "rgba(120,120,130,0.55)";
+        padCtx.fill();
+        // Tiny label
+        padCtx.fillStyle = "rgba(180,180,190,0.45)";
+        padCtx.font = "5.5px ui-monospace,Menlo,monospace";
+        padCtx.textAlign = "center";
+        padCtx.fillText(Features.LAYOUT[r][c], x, y + 10);
+      }
+    }
+  }
+
   let padding = false;
   pad.addEventListener("pointerdown", (e) => { padding=true; padMove(e); });
   pad.addEventListener("pointermove", (e) => { if (padding) padMove(e); });
@@ -330,12 +710,18 @@
     const r = pad.getBoundingClientRect();
     padToPose(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)), Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)));
   }
+  // Must be declared before padToPose(0.5,0.5) calls renderHandles →
+  // isGovernedLocked, which references this. const doesn't hoist.
+  const SINGLE_GOVERNED = ["nose", "mouth"];
+
   padToPose(0.5, 0.5);
 
   function ruleInfo(type) { const m = type.match(/^(eye|brow|ear)_(l|r)$/); return m ? { ruleType: m[1], side: m[2] } : null; }
   function isGovernedLocked(poseId, type) {
     const info = ruleInfo(type);
-    return info && !AnchorRules.isOverridden(poseId, info.ruleType);
+    if (info) return !AnchorRules.isOverridden(poseId, info.ruleType);
+    if (SINGLE_GOVERNED.includes(type)) return !AnchorRules.isOverridden(poseId, type);
+    return false;
   }
   function isPoseFrozen(poseId) { return poseMirrorLock && isMirroredLeftPose(poseId); }
 
@@ -357,6 +743,25 @@
     }
 
     const grid = contMode ? Composer.yawPitchToGrid(contYaw, contPitch) : null;
+
+    // Pre-compute interpolated midline / glabella positions for continuous mode
+    // so the reference lines track smoothly as the pad moves.
+    let contMidX = null, contGlabY = null;
+    if (contMode) {
+      const c0 = Math.floor(grid.col), c1 = Math.min(4, c0+1);
+      const r0 = Math.floor(grid.row), r1 = Math.min(2, r0+1);
+      const tx = grid.col - c0, ty = grid.row - r0;
+      const lerp = (p, q, t) => p + (q-p)*t;
+      // Midline is per-column — sample from any row in that column (row 0 is fine).
+      contMidX = Math.round(lerp(
+        AnchorRules.getMidline(Features.LAYOUT[0][c0]),
+        AnchorRules.getMidline(Features.LAYOUT[0][c1]), tx));
+      // Glabella is per-row — sample from any column in that row (col 0 is fine).
+      contGlabY = Math.round(lerp(
+        AnchorRules.getGlabellaLine(Features.LAYOUT[r0][0]),
+        AnchorRules.getGlabellaLine(Features.LAYOUT[r1][0]), ty));
+    }
+
     for (const type of Features.TYPE_IDS) {
       const slot = Features.getSlot(curPose, type);
       const locked = isGovernedLocked(curPose, type);
@@ -364,13 +769,32 @@
 
       let anchor, w, h, hidden = false;
       if (contMode) {
-        anchor = Composer.interpolatedAnchor(type, grid.col, grid.row);
-        ({ w, h } = Features.TYPES[type]);
+        const result = Composer.interpolatedDisplayScaleAndAnchor(type, grid.col, grid.row);
+        if (!result) { hidden = true; anchor = [0,0]; w = 0; h = 0; }
+        else {
+          anchor = result.anchor;
+          w = Features.TYPES[type].w * result.scale;
+          // Face scales in width only — height is always the canvas height.
+          h = type === "face" ? Features.TYPES[type].h : Features.TYPES[type].h * result.scale;
+        }
       } else if (locked) {
-        if (AnchorRules.isHidden(curPose, info.side, info.ruleType)) hidden = true;
-        anchor = AnchorRules.computeAnchor(curPose, info.side, info.ruleType) || [0,0];
-        const sc = AnchorRules.computeSize(curPose, info.side, info.ruleType);
-        w = Features.TYPES[type].w * sc; h = Features.TYPES[type].h * sc;
+        if (info) {
+          // bilateral governed (eye/brow/ear)
+          if (AnchorRules.isHidden(curPose, info.side, info.ruleType)) hidden = true;
+          anchor = AnchorRules.computeAnchor(curPose, info.side, info.ruleType) || [0,0];
+          const sc = AnchorRules.computeSize(curPose, info.side, info.ruleType);
+          w = Features.TYPES[type].w * sc; h = Features.TYPES[type].h * sc;
+        } else {
+          // single governed (nose, mouth) — show the rule-computed position
+          anchor = AnchorRules.computeSingleAnchor(curPose, type);
+          ({ w, h } = Features.TYPES[type]);
+        }
+      } else if (type === "face") {
+        // Face handle uses the faceBox so faceWidthByYaw and faceYLock both
+        // reflect in the displayed position and size.
+        const box = AnchorRules.faceBox(curPose);
+        anchor = [box.x0, box.y0];
+        w = box.w; h = box.h;
       } else {
         anchor = slot.anchor;
         ({ w, h } = Features.TYPES[type]);
@@ -396,42 +820,59 @@
           curFeature = type; refreshAll();
           const r = anchorLayer.getBoundingClientRect();
           pushUndo();
-          dragHandle = { type, offX: e.clientX - r.left - slot.anchor[0]*scale, offY: e.clientY - r.top - slot.anchor[1]*scale };
+          // For face with faceWidthByYaw on, the displayed X is rule-governed
+          // (always centred) — compute offset from the displayed anchor, not
+          // the stored one, so the handle doesn't jump on first drag.
+          const dragAnchorX = anchor[0]; // already set to faceBox.x0 for face
+          const dragAnchorY = anchor[1];
+          dragHandle = { type,
+            offX: e.clientX - r.left - dragAnchorX*scale,
+            offY: e.clientY - r.top  - dragAnchorY*scale,
+            // Face with faceWidthByYaw: dragging X has no visible effect;
+            // only pass through Y to keep vertical repositioning working.
+            faceXLocked: type === "face" && AnchorRules.getChainRules().faceWidthByYaw,
+          };
         };
       }
       anchorLayer.appendChild(el);
     }
 
     // ---- midline (vertical, X) ----
+    // In continuous mode, show the bilinearly interpolated midline position
+    // so the line tracks the slider; dragging is disabled (no single pose).
     if (showMidline) {
-      const mid = AnchorRules.getMidline(curPose);
+      const mid = contMode ? contMidX : AnchorRules.getMidline(curPose);
       const line = document.createElement("div");
       line.className = "midline";
       line.style.left = (mid*scale) + "px";
-      line.onpointerdown = (e) => {
-        e.stopPropagation();
-        pushUndo();
-        const r = anchorLayer.getBoundingClientRect();
-        // offX captured in the SAME frame used on pointermove (relative
-        // to the layer, not the raw page) — this is what was broken:
-        // mixing an absolute-page offset with a layer-relative one made
-        // the line jump far off and clamp hard left on the first move.
-        draggingMidline = { offX: (e.clientX - r.left) - (mid*scale) };
-      };
+      if (!contMode) {
+        line.onpointerdown = (e) => {
+          e.stopPropagation();
+          pushUndo();
+          const r = anchorLayer.getBoundingClientRect();
+          draggingMidline = { offX: (e.clientX - r.left) - (mid*scale) };
+        };
+      } else {
+        line.style.cursor = "default"; line.style.opacity = "0.5";
+      }
       anchorLayer.appendChild(line);
     }
     // ---- glabella line (horizontal, Y) — shared across the pitch row ----
     if (showGlabellaLine) {
-      const ey = AnchorRules.getGlabellaLine(curPose);
+      const ey = contMode ? contGlabY : AnchorRules.getGlabellaLine(curPose);
       const line = document.createElement("div");
       line.className = "glabellaline";
       line.style.top = (ey*scale) + "px";
-      line.onpointerdown = (e) => {
-        e.stopPropagation();
-        pushUndo();
-        const r = anchorLayer.getBoundingClientRect();
-        draggingGlabellaLine = { offY: (e.clientY - r.top) - (ey*scale) };
-      };
+      if (contMode) {
+        line.style.cursor = "default"; line.style.opacity = "0.5";
+      } else {
+        line.onpointerdown = (e) => {
+          e.stopPropagation();
+          pushUndo();
+          const r = anchorLayer.getBoundingClientRect();
+          draggingGlabellaLine = { offY: (e.clientY - r.top) - (ey*scale) };
+        };
+      }
       anchorLayer.appendChild(line);
     }
   }
@@ -455,7 +896,14 @@
     if (!dragHandle) return;
     const x = (e.clientX - r.left - dragHandle.offX) / scale;
     const y = (e.clientY - r.top - dragHandle.offY) / scale;
-    Features.setAnchor(curPose, dragHandle.type, [x, y]); // clamped inside setAnchor
+    if (dragHandle.faceXLocked) {
+      // X is governed by faceWidthByYaw (always centred) — only update Y so
+      // the artist can still reposition the face vertically via faceYLock.
+      const cur = Features.getSlot(curPose, dragHandle.type).anchor;
+      Features.setAnchor(curPose, dragHandle.type, [cur[0], y]);
+    } else {
+      Features.setAnchor(curPose, dragHandle.type, [x, y]); // clamped inside setAnchor
+    }
     renderStage(); renderHandles(); scheduleGridSync();
   });
   window.addEventListener("pointerup", () => { dragHandle = null; draggingMidline = null; draggingGlabellaLine = null; });
@@ -469,6 +917,115 @@
   const zoomReadout = document.getElementById("zoomReadout");
   let showGrid = false;
   document.getElementById("showGrid").onchange = (e) => { showGrid = e.target.checked; renderGrid(); };
+
+  // ---- context onion skin: below (baked under art) + above (canvas overlay) ----
+  const fabove = document.getElementById("fabove");
+  const aboveCtx = fabove.getContext("2d");
+  let showBelow = false, showAbove = false;
+  document.getElementById("showBelow").onchange = (e) => { showBelow = e.target.checked; renderFPaint(); };
+  document.getElementById("showAbove").onchange = (e) => { showAbove = e.target.checked; renderFPaint(); };
+
+  // Off-screen 128×128 scratch for rendering context layers
+  const ctxBuf = document.createElement("canvas");
+  ctxBuf.width = FRAME; ctxBuf.height = FRAME;
+  const ctxBufCtx = ctxBuf.getContext("2d");
+
+  // Scratch canvas for art pixels (so we can composite below+art without putImageData wiping the below)
+  const artScratch = document.createElement("canvas");
+  const artScratchCtx = artScratch.getContext("2d");
+
+  // Returns the stage-space rect {x,y,w,h} occupied by curFeature at curPose.
+  // Returns null when the feature is rule-hidden at this pose.
+  function featureStageRect() {
+    const type = curFeature;
+    const { w, h } = Features.TYPES[type];
+    const info = ruleInfo(type);
+    const locked = isGovernedLocked(curPose, type);
+    if (type === "face") {
+      const box = AnchorRules.faceBox(curPose);
+      return { x: box.x0, y: box.y0, w: box.w, h: box.h };
+    }
+    if (locked && info) {
+      if (AnchorRules.isHidden(curPose, info.side, info.ruleType)) return null;
+      const anc = AnchorRules.computeAnchor(curPose, info.side, info.ruleType);
+      if (!anc) return null;
+      const sc = AnchorRules.computeSize(curPose, info.side, info.ruleType);
+      return { x: anc[0], y: anc[1], w: w * sc, h: h * sc };
+    }
+    if (locked && !info) {
+      const anc = AnchorRules.computeSingleAnchor(curPose, type);
+      return { x: anc[0], y: anc[1], w, h };
+    }
+    const slot = Features.getSlot(curPose, type);
+    return { x: slot.anchor[0], y: slot.anchor[1], w, h };
+  }
+
+  // Renders one context pass (subset of features) cropped to the feature's stage rect,
+  // returned as a canvas sized fw×fh ready to drawImage onto fpaint or fabove.
+  function buildContextCrop(skipZ_gte, skipZ_lte, fw, fh) {
+    const curZ = Features.TYPES[curFeature].z;
+    const bgSkip = showBg ? [] : ["background"];
+    const zSkip = Features.TYPE_IDS.filter(t => {
+      const z = Features.TYPES[t].z;
+      if (skipZ_gte !== null && z >= skipZ_gte) return true;
+      if (skipZ_lte !== null && z <= skipZ_lte) return true;
+      return false;
+    });
+    const skip = [...new Set([curFeature, ...zSkip, ...bgSkip])];
+    ctxBufCtx.clearRect(0, 0, FRAME, FRAME);
+    Composer.render(ctxBufCtx, curPose, {}, skip);
+    const rect = featureStageRect();
+    if (!rect || rect.w < 1 || rect.h < 1) return null;
+    const out = document.createElement("canvas");
+    out.width = fw; out.height = fh;
+    const octx = out.getContext("2d");
+    octx.imageSmoothingEnabled = false;
+    octx.drawImage(ctxBuf, rect.x, rect.y, rect.w, rect.h, 0, 0, fw, fh);
+    return out;
+  }
+
+  // Called from renderFPaint with the art ImageData already built.
+  // Composites: [below context] → [art] → [fabove above context]
+  function applyContextLayers(artImageData, fw, fh, dispW, dispH) {
+    const curZ = Features.TYPES[curFeature].z;
+
+    // --- Below: bake into fpaint under the art ---
+    // fpaint is already cleared; draw below context first, then art on top.
+    if (showBelow) {
+      // skip curFeature + everything with z >= curZ
+      const crop = buildContextCrop(curZ, null, fw, fh);
+      if (crop) {
+        fctx.save();
+        fctx.globalAlpha = 0.5;
+        fctx.imageSmoothingEnabled = false;
+        fctx.drawImage(crop, 0, 0, fw, fh);
+        fctx.restore();
+      }
+    }
+
+    // Draw art on top — use drawImage via artScratch so transparent art pixels
+    // reveal the below-context already on the canvas (putImageData would overwrite).
+    artScratch.width = fw; artScratch.height = fh;
+    artScratchCtx.putImageData(artImageData, 0, 0);
+    fctx.imageSmoothingEnabled = false;
+    fctx.drawImage(artScratch, 0, 0);
+
+    // --- Above: separate canvas overlay ---
+    fabove.width = dispW; fabove.height = dispH;
+    fabove.style.width = dispW + "px"; fabove.style.height = dispH + "px";
+    aboveCtx.clearRect(0, 0, dispW, dispH);
+    if (showAbove) {
+      // skip curFeature + everything with z <= curZ
+      const crop = buildContextCrop(null, curZ, fw, fh);
+      if (crop) {
+        aboveCtx.save();
+        aboveCtx.globalAlpha = 0.4;
+        aboveCtx.imageSmoothingEnabled = false;
+        aboveCtx.drawImage(crop, 0, 0, dispW, dispH);
+        aboveCtx.restore();
+      }
+    }
+  }
 
   // ---- canvas zoom (pixels-per-cell) ----
   // Only the CANVAS's real display size changes with zoom. Text, padding,
@@ -493,15 +1050,47 @@
     const { w, h } = Features.TYPES[curFeature];
     fpaint.width = w; fpaint.height = h;
 
-    const dispW = Math.round(w * pxZoom), dispH = Math.round(h * pxZoom);
+    // Face is stored at 64×h but displayed at FACE_DISPLAY_W[col]×h — show the
+    // editor at the same stretched width so it matches the composition.
+    const faceDisplayW = curFeature === "face"
+      ? AnchorRules.FACE_DISPLAY_W[Features.POSE_XY[curPose].col]
+      : w;
+    const dispW = Math.round(faceDisplayW * pxZoom), dispH = Math.round(h * pxZoom);
     fpaint.style.width = dispW+"px"; fpaint.style.height = dispH+"px";
     fgrid.width = dispW; fgrid.height = dispH;
     fgrid.style.width = dispW+"px"; fgrid.style.height = dispH+"px";
 
     const slot = Features.getSlot(curPose, curFeature);
-    const px = slot.variants[slot.active];
-    fctx.putImageData(Composer_toImageData(px, w, h), 0, 0);
-    fpaintTitle.textContent = `${w}×${h} px · variant "${slot.active}"`;
+    let px = slot.variants[slot.active];
+    let label = `${w}×${h} px · variant "${slot.active}"`;
+
+    // If this is a mirrored left-side bilateral feature, the composition shows
+    // the right-side pixels flipped — display the same thing in the editor.
+    const ri = ruleInfo(curFeature);
+    if (ri && ri.side === "l" && AnchorRules.isArtMirrored(ri.ruleType, curPose)) {
+      const rightId = curFeature.replace(/_l$/, "_r");
+      const rslot = Features.getSlot(curPose, rightId);
+      const rpx = rslot.variants[rslot.active];
+      // Flip horizontally: mirror column index
+      const flipped = new Uint8Array(rpx.length);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++)
+          flipped[y*w + (w-1-x)] = rpx[y*w + x];
+      px = flipped;
+      label += " — showing R flipped (mirrored)";
+    }
+
+    const artImageData = Composer_toImageData(px, w, h);
+
+    // Clear and composite: below context → art → above overlay
+    fctx.clearRect(0, 0, w, h);
+    applyContextLayers(artImageData, w, h, dispW, dispH);
+
+    // Show display dimensions in title; note storage size if face is stretched
+    const dispLabel = curFeature === "face" && faceDisplayW !== w
+      ? `${faceDisplayW}×${h} px (stored ${w}×${h})`
+      : `${w}×${h} px`;
+    fpaintTitle.textContent = label.replace(/^\d+×\d+ px/, dispLabel);
     zoomReadout.textContent = `${pxZoom.toFixed(1)}× (drag corner to resize — shared across all features)`;
     renderGrid(dispW, dispH, w, h);
   }
@@ -541,8 +1130,10 @@
     }
     return img;
   }
-  // ---- tools: brush / erase / bucket (mutually exclusive) ----
+  // ---- tools: brush / erase / bucket + size + shape ----
   let tool = "brush";
+  let brushSize = 1;   // 1=1px, 2=3px, 3=5px (half-radius = size-1)
+  let brushShape = "square"; // "square" | "circle"
   const toolBtns = {
     brush: document.getElementById("brushTool"),
     erase: document.getElementById("eraseTool"),
@@ -554,17 +1145,59 @@
   }
   Object.keys(toolBtns).forEach((t) => toolBtns[t].onclick = () => setTool(t));
 
-  function targetArray() {
-    const slot = Features.getSlot(curPose, curFeature);
-    return slot.variants[slot.active];
+  // Size buttons
+  document.getElementById("sizeBtns").querySelectorAll("[data-sz]").forEach(btn => {
+    btn.onclick = () => {
+      brushSize = parseInt(btn.dataset.sz);
+      document.getElementById("sizeBtns").querySelectorAll("[data-sz]").forEach(b => b.classList.toggle("active", b === btn));
+    };
+  });
+  // Shape buttons
+  document.getElementById("shapeBtns").querySelectorAll("[data-sh]").forEach(btn => {
+    btn.onclick = () => {
+      brushShape = btn.dataset.sh;
+      document.getElementById("shapeBtns").querySelectorAll("[data-sh]").forEach(b => b.classList.toggle("active", b === btn));
+    };
+  });
+
+  // Returns array of [x, y] pixels to paint for a brush stroke centered at (cx, cy)
+  function brushPixels(cx, cy, fw, fh) {
+    if (brushSize === 1) return [[cx, cy]];
+    const r = brushSize - 1; // radius: size2→1, size3→2
+    const out = [];
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (brushShape === "circle" && dx*dx + dy*dy > r*r + 0.5) continue;
+        const x = Math.max(0, Math.min(fw-1, cx+dx));
+        const y = Math.max(0, Math.min(fh-1, cy+dy));
+        out.push([x, y]);
+      }
+    }
+    // Deduplicate (clamping can create duplicates at edges)
+    return out.filter(([x,y],i,a) => a.findIndex(([x2,y2])=>x===x2&&y===y2)===i);
+  }
+
+  // When painting on a mirrored left-side bilateral feature, redirect to the
+  // right-side feature with the X coordinate flipped. The left's stored pixels
+  // are never shown in the composition (it reads flipped-right pixels), so
+  // painting there would have no visible effect.
+  function paintTarget() {
+    const ri = ruleInfo(curFeature);
+    if (ri && ri.side === "l" && AnchorRules.isArtMirrored(ri.ruleType, curPose)) {
+      return { feature: curFeature.replace(/_l$/, "_r"), mirrorX: true };
+    }
+    return { feature: curFeature, mirrorX: false };
   }
 
   function bucketFill(x0, y0, fillIndex) {
-    const { w, h } = Features.TYPES[curFeature];
-    const arr = targetArray();
-    const start = arr[y0*w+x0];
+    const { feature, mirrorX } = paintTarget();
+    const { w, h } = Features.TYPES[feature];
+    const px = mirrorX ? w - 1 - x0 : x0;
+    const slot = Features.getSlot(curPose, feature);
+    const arr = slot.variants[slot.active];
+    const start = arr[y0*w+px];
     if (start === fillIndex) return;
-    const stack = [[x0,y0]];
+    const stack = [[px, y0]];
     const seen = new Uint8Array(w*h);
     while (stack.length) {
       const [x,y] = stack.pop();
@@ -580,17 +1213,25 @@
 
   function fpaintAt(ev, forceErase) {
     const r = fpaint.getBoundingClientRect();
-    const { w, h } = Features.TYPES[curFeature];
-    const x = Math.floor((ev.clientX-r.left)/r.width*w);
+    const { feature, mirrorX } = paintTarget();
+    const { w, h } = Features.TYPES[feature];
+    let x = Math.floor((ev.clientX-r.left)/r.width*w);
     const y = Math.floor((ev.clientY-r.top)/r.height*h);
     if (x<0||x>=w||y<0||y>=h) return;
+    if (mirrorX) x = w - 1 - x;
+    if (x<0||x>=w) return;
     const fillIndex = forceErase ? Palette.TRANSPARENT : (tool==="erase" ? Palette.TRANSPARENT : brushSlot);
 
     if (tool === "bucket" && !forceErase) {
-      bucketFill(x, y, brushSlot);
+      // Bucket uses un-mirrored x as the seed (bucketFill mirrors internally)
+      const origX = mirrorX ? w - 1 - x : x;
+      bucketFill(origX, y, brushSlot);
     } else {
-      const slot = Features.getSlot(curPose, curFeature);
-      Features.setVariantPixel(curPose, curFeature, slot.active, x, y, fillIndex);
+      const slot = Features.getSlot(curPose, feature);
+      // Paint all pixels in the brush footprint
+      for (const [px, py] of brushPixels(x, y, w, h)) {
+        Features.setVariantPixel(curPose, feature, slot.active, px, py, fillIndex);
+      }
     }
     renderFPaint(); renderStage(); scheduleGridSync();
   }
@@ -637,6 +1278,9 @@
         for (const [name, arr] of Object.entries(s.variants)) slot.variants[name] = arr.slice();
       }
     }
+    // arr.slice() above creates independent copies; re-establish shared
+    // background references so painting still propagates across all poses.
+    Features.relinkSharedBackground();
   }
   function pushUndo() {
     undoStack.push(snapshotAll());
@@ -660,7 +1304,9 @@
   window.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT") return;
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase()==="z" && !e.shiftKey) { e.preventDefault(); undo(); }
+    if (mod && e.key.toLowerCase()==="s") { e.preventDefault(); e.shiftKey ? cmdSaveAs() : cmdSave(); }
+    else if (mod && e.key.toLowerCase()==="o") { e.preventDefault(); cmdOpen(); }
+    else if (mod && e.key.toLowerCase()==="z" && !e.shiftKey) { e.preventDefault(); undo(); }
     else if (mod && (e.key.toLowerCase()==="y" || (e.key.toLowerCase()==="z" && e.shiftKey))) { e.preventDefault(); redo(); }
     else if (!mod && e.key.toLowerCase()==="b") setTool("brush");
     else if (!mod && e.key.toLowerCase()==="e") setTool("erase");
@@ -676,17 +1322,22 @@
       const b = document.createElement("button");
       b.className = "variant" + (name===slot.active?" active":"");
       b.textContent = name;
-      b.onclick = () => { Features.setActiveVariant(curPose, curFeature, name); refreshAll(); };
+      b.onclick = () => { Features.setActiveVariantAllPoses(curFeature, name); refreshAll(); };
       variantsEl.appendChild(b);
     }
   }
   document.getElementById("addVariant").onclick = () => {
     const name = prompt("new variant name (e.g. 'wink', 'surprised'):");
-    if (name) { Features.addVariant(curPose, curFeature, name); Features.setActiveVariant(curPose, curFeature, name); refreshAll(); }
+    if (!name) return;
+    // Propagate to all 15 poses (and bilateral partner if applicable) so the
+    // variant exists everywhere before setting it active everywhere.
+    Features.addVariantAllPoses(curFeature, name);
+    Features.setActiveVariantAllPoses(curFeature, name);
+    refreshAll();
   };
   document.getElementById("delVariant").onclick = () => {
     const slot = Features.getSlot(curPose, curFeature);
-    if (Features.removeVariant(curPose, curFeature, slot.active)) refreshAll();
+    if (Features.removeVariantAllPoses(curFeature, slot.active)) refreshAll();
     else flash("can't remove the last variant");
   };
 
@@ -701,25 +1352,61 @@
 
   // ---- palette panel ----
   const pslotsEl = document.getElementById("pslots");
+  const miniPaletteEl = document.getElementById("miniPalette");
+  const activeColorWell = document.getElementById("activeColorWell");
+
+  function selectBrushSlot(i) {
+    brushSlot = i;
+    setTool("brush");
+    renderPalette();
+  }
+
   function renderPalette() {
-    pslotsEl.innerHTML = "";
     const slots = Palette.getSlots();
+
+    // Active color well — shows current painting color
+    if (brushSlot === Palette.TRANSPARENT) {
+      activeColorWell.style.background = "repeating-conic-gradient(#333 0% 25%,#555 0% 50%) 0 0/8px 8px";
+      activeColorWell.title = "transparent (eraser active)";
+    } else {
+      const hex = Palette.colorOf(brushSlot) || "#000";
+      activeColorWell.style.background = hex;
+      activeColorWell.title = hex;
+    }
+
+    // Mini palette (quick swatches)
+    miniPaletteEl.innerHTML = "";
+    slots.forEach((s, i) => {
+      const sw = document.createElement("div");
+      sw.className = "mini-swatch" + (brushSlot === i ? " active" : "");
+      sw.style.background = s.hex;
+      sw.title = s.label || s.hex;
+      sw.onclick = () => selectBrushSlot(i);
+      miniPaletteEl.appendChild(sw);
+    });
+    // Transparent/erase mini swatch
+    const eSw = document.createElement("div");
+    eSw.className = "mini-swatch transparent-swatch" + (brushSlot === Palette.TRANSPARENT ? " active" : "");
+    eSw.title = "transparent (erase)";
+    eSw.onclick = () => { brushSlot = Palette.TRANSPARENT; setTool("erase"); renderPalette(); };
+    miniPaletteEl.appendChild(eSw);
+
+    // Full slot list (color detail + label + remove)
+    pslotsEl.innerHTML = "";
     slots.forEach((s, i) => {
       const row = document.createElement("div");
       row.className = "pslot" + (brushSlot===i ? " active" : "");
 
-      // swatch: click SELECTS this slot for painting (no color picker here)
       const sw = document.createElement("div");
       sw.className = "pswatch";
       sw.style.background = s.hex;
-      sw.title = "select to paint with this color";
-      sw.onclick = () => { brushSlot = i; renderPalette(); };
+      sw.title = "select to paint";
+      sw.onclick = () => selectBrushSlot(i);
 
-      // separate edit icon: opens the actual color picker
       const edit = document.createElement("div");
       edit.className = "pedit";
       edit.textContent = "✎";
-      edit.title = "edit this color";
+      edit.title = "edit color";
       const cp = document.createElement("input");
       cp.type = "color"; cp.value = s.hex;
       cp.oninput = () => Palette.setHex(s.id, cp.value);
@@ -741,27 +1428,209 @@
       pslotsEl.appendChild(row);
     });
   }
-  document.getElementById("addSlot").onclick = () => {
-    Palette.addSlot(); // no upper limit — add as many as you like
-  };
+  document.getElementById("addSlot").onclick = () => Palette.addSlot();
+  // Eraser tool: set transparent slot
   document.getElementById("eraseTool").onclick = () => { brushSlot = Palette.TRANSPARENT; renderPalette(); };
-  Palette.onChange(() => { renderPalette(); renderStage(); renderFPaint(); renderPoseGrid(); Features.save(); });
+  Palette.onChange(() => { renderPalette(); renderStage(); renderFPaint(); renderPoseGrid(); Features.save(); markDirty(); });
 
-  // ---- save / export / import ----
-  const msg = document.getElementById("msg");
-  function flash(m){ msg.textContent=m; setTimeout(()=>msg.textContent="",2200); }
-  document.getElementById("saveBtn").onclick = () => {
-    const ok = Features.save();
-    flash(ok ? "saved to browser ✓" : `save FAILED — ${Features.getLastSaveError()}`);
-  };
-  document.getElementById("exportBtn").onclick = () => { Features.exportFile(); flash("exported .json ✓"); };
-  const fileInput = document.getElementById("fileInput");
-  document.getElementById("importBtn").onclick = () => fileInput.click();
+  // ---- toast messages (bottom-right, non-layout-shifting) ----
+  const toastContainer = document.getElementById("toastContainer");
+  function flash(m) {
+    const t = document.createElement("div");
+    t.textContent = m;
+    t.style.cssText = "background:#2e2e38;border:1px solid #555560;color:#e8e8ea;font-size:11px;padding:6px 12px;border-radius:5px;opacity:1;transition:opacity 0.35s ease;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.5)";
+    toastContainer.appendChild(t);
+    setTimeout(() => { t.style.opacity = "0"; setTimeout(() => t.remove(), 380); }, 2400);
+  }
+
+  // Interactive toast with clickable action buttons — stays until dismissed.
+  // choices: [{ label: string, action: () => void }, ...]
+  // A "cancel" button is always appended automatically.
+  function flashChoice(message, choices) {
+    const t = document.createElement("div");
+    t.style.cssText = "background:#2e2e38;border:1px solid #555560;color:#e8e8ea;font-size:11px;padding:8px 12px;border-radius:5px;box-shadow:0 2px 8px rgba(0,0,0,0.5);pointer-events:auto;max-width:260px;display:flex;flex-direction:column;gap:6px";
+
+    const msg = document.createElement("div");
+    msg.textContent = message;
+    msg.style.cssText = "line-height:1.4;white-space:normal";
+    t.appendChild(msg);
+
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;margin-top:2px";
+
+    const dismiss = () => { t.style.opacity = "0"; setTimeout(() => t.remove(), 220); };
+
+    for (const { label, action } of choices) {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.style.cssText = "font-size:10px;padding:3px 8px;border-radius:3px;cursor:pointer;background:#3a3a48;border:1px solid #666;color:#e8e8ea;flex-shrink:0";
+      b.onmouseenter = () => { b.style.background = "#4a4a5a"; };
+      b.onmouseleave = () => { b.style.background = "#3a3a48"; };
+      b.onclick = () => { dismiss(); action(); };
+      row.appendChild(b);
+    }
+
+    const cancel = document.createElement("button");
+    cancel.textContent = "cancel";
+    cancel.style.cssText = "font-size:10px;padding:3px 8px;border-radius:3px;cursor:pointer;background:transparent;border:1px solid #555;color:#999;flex-shrink:0";
+    cancel.onmouseenter = () => { cancel.style.color = "#ccc"; };
+    cancel.onmouseleave = () => { cancel.style.color = "#999"; };
+    cancel.onclick = dismiss;
+    row.appendChild(cancel);
+
+    t.appendChild(row);
+    toastContainer.appendChild(t);
+    t.style.transition = "opacity 0.2s ease";
+    t.style.opacity = "1";
+  }
+
+  // ---- File System Access API persistence ----
+  // IndexedDB helper — the only web storage that can hold FileSystemFileHandles.
+  const IDB = (() => {
+    const DB = 'fc_handles_v1', ST = 'h';
+    function open() {
+      return new Promise((res, rej) => {
+        const r = indexedDB.open(DB, 1);
+        r.onupgradeneeded = e => e.target.result.createObjectStore(ST);
+        r.onsuccess = e => res(e.target.result);
+        r.onerror = e => rej(e.target.error);
+      });
+    }
+    async function get(key) {
+      const db = await open();
+      return new Promise(res => { const r = db.transaction(ST).objectStore(ST).get(key); r.onsuccess = () => res(r.result); r.onerror = () => res(undefined); });
+    }
+    async function set(key, val) {
+      const db = await open();
+      return new Promise(res => { const tx = db.transaction(ST, 'readwrite'); tx.objectStore(ST).put(val, key); tx.oncomplete = () => res(true); tx.onerror = () => res(false); });
+    }
+    async function del(key) {
+      const db = await open();
+      return new Promise(res => { const tx = db.transaction(ST, 'readwrite'); tx.objectStore(ST).delete(key); tx.oncomplete = () => res(true); tx.onerror = () => res(false); });
+    }
+    return { get, set, del };
+  })();
+
+  const FSA_SUPPORTED = typeof window.showSaveFilePicker === 'function';
+  const FILE_TYPES = { types: [{ description: 'Feature Project', accept: { 'application/json': ['.json'] } }] };
+
+  let fileHandle = null; // current FileSystemFileHandle
+  let fileDirty = false;
+  const filePathEl = document.getElementById('filePath');
+  const reopenBtn  = document.getElementById('reopenBtn');
+
+  function updateFileUI() {
+    const raw = fileHandle ? fileHandle.name : null;
+    const name = raw ? raw.replace(/\.[^.]+$/, '').replace(/\.featureproject$/, '') : null;
+    filePathEl.textContent = name
+      ? (fileDirty ? '● ' + name : name)
+      : (fileDirty ? '● unsaved' : '');
+    document.getElementById('saveBtn').title =
+      fileHandle ? `Save to ${fileHandle.name} (Ctrl+S)` : 'Save As… (Ctrl+S)';
+  }
+  function markDirty() { fileDirty = true; updateFileUI(); }
+  function markClean() { fileDirty = false; updateFileUI(); }
+
+  // Build the combined project object (features + rules in one JSON).
+  function buildProjectData() {
+    return { ...Features.serialize(), rules: AnchorRules.serialize() };
+  }
+  // Apply a loaded project object.
+  function applyProjectData(data) {
+    if (data.rules) { AnchorRules.deserialize(data.rules); saveRules(); }
+    const { rules: _r, ...featureData } = data;
+    Features.deserialize(featureData);
+  }
+
+  async function loadFromHandle(handle) {
+    const file = await handle.getFile();
+    const data = JSON.parse(await file.text());
+    applyProjectData(data);
+    fileHandle = handle;
+    await IDB.set('fileHandle', handle);
+    markClean();
+    refreshAll();
+    flash(`opened ${handle.name} ✓`);
+  }
+
+  async function cmdSave() {
+    if (!FSA_SUPPORTED) {
+      // Fallback: save to localStorage
+      const ok = Features.save(); saveRules();
+      flash(ok ? 'saved to browser ✓' : `save failed — ${Features.getLastSaveError()}`);
+      return;
+    }
+    if (!fileHandle) { await cmdSaveAs(); return; }
+    try {
+      // Re-check write permission (may need user gesture if tab sat idle).
+      if (await fileHandle.queryPermission({ mode: 'readwrite' }) !== 'granted') {
+        if (await fileHandle.requestPermission({ mode: 'readwrite' }) !== 'granted') {
+          flash('permission denied'); return;
+        }
+      }
+      const writable = await fileHandle.createWritable();
+      await writable.write(JSON.stringify(buildProjectData()));
+      await writable.close();
+      markClean();
+      flash(`saved to ${fileHandle.name} ✓`);
+    } catch (e) {
+      if (e.name !== 'AbortError') flash('save failed: ' + e.message);
+    }
+  }
+
+  async function cmdSaveAs() {
+    if (!FSA_SUPPORTED) { Features.exportFile(); flash('exported .json ✓'); return; }
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: fileHandle?.name || 'avatar.featureproject.json',
+        ...FILE_TYPES,
+      });
+      fileHandle = handle;
+      await IDB.set('fileHandle', handle);
+      await cmdSave(); // actually writes data now that handle is set
+    } catch (e) {
+      if (e.name !== 'AbortError') flash('save as failed: ' + e.message);
+    }
+  }
+
+  const fileInput = document.getElementById('fileInput');
+  async function cmdOpen() {
+    if (!FSA_SUPPORTED) { fileInput.click(); return; }
+    try {
+      const [handle] = await window.showOpenFilePicker({ ...FILE_TYPES, multiple: false });
+      await loadFromHandle(handle);
+    } catch (e) {
+      if (e.name !== 'AbortError') flash('open failed: ' + e.message);
+    }
+  }
+
+  document.getElementById('openBtn').onclick   = cmdOpen;
+  document.getElementById('saveBtn').onclick   = cmdSave;
+  document.getElementById('saveAsBtn').onclick = cmdSaveAs;
+
+  // Fallback file input (non-FSA browsers)
   fileInput.onchange = async () => {
     if (!fileInput.files[0]) return;
-    try { await Features.importFile(fileInput.files[0]); refreshAll(); flash("imported ✓"); }
-    catch (e) { flash("import failed: " + e.message); }
-    fileInput.value = "";
+    try {
+      const text = await fileInput.files[0].text();
+      applyProjectData(JSON.parse(text));
+      markClean(); refreshAll(); flash('opened ✓');
+    } catch (e) { flash('open failed: ' + e.message); }
+    fileInput.value = '';
+  };
+
+  document.getElementById("resetRulesBtn").onclick = () => {
+    if (!confirm("Reset all anchor rules and overrides to defaults?\n\nPixel art is preserved. This cannot be undone.")) return;
+    AnchorRules.resetToDefaults();
+    saveRules();
+    refreshAll();
+    flash("rules reset to defaults ✓");
+  };
+  document.getElementById("resetAnchorsBtn").onclick = () => {
+    if (!confirm("Reset all anchor positions to defaults?\n\nPixel art (painted pixels) is preserved. This cannot be undone.")) return;
+    Features.resetAnchors();
+    refreshAll();
+    flash("anchors reset to defaults ✓");
   };
 
   // ---- copy from neighbor ----
@@ -784,6 +1653,17 @@
   function renderLockToggle() {
     const info = ruleInfo(curFeature);
     if (!info) {
+      if (SINGLE_GOVERNED.includes(curFeature)) {
+        // nose/mouth are governed by computeSingleAnchor — expose unlock toggle
+        unlockCustom.disabled = false;
+        ruleLockPoseFeat.textContent = `${curFeature} @ ${curPose}`;
+        const unlocked = AnchorRules.isOverridden(curPose, curFeature);
+        unlockCustom.checked = unlocked;
+        lockExplain.textContent = unlocked
+          ? "unlocked: position ignores axis rules — hand-place freely."
+          : "locked (default): X follows midline + yaw-shift rule; Y follows vertical chain.";
+        return;
+      }
       ruleLockPoseFeat.textContent = `${curFeature} (not rule-governed)`;
       unlockCustom.checked = false; unlockCustom.disabled = true;
       lockExplain.textContent = "this feature type isn't governed by axis rules — always hand-placed.";
@@ -799,11 +1679,17 @@
   }
   unlockCustom.onchange = () => {
     const info = ruleInfo(curFeature);
-    if (!info) return;
+    if (!info) {
+      if (SINGLE_GOVERNED.includes(curFeature)) {
+        AnchorRules.setOverridden(curPose, curFeature, unlockCustom.checked);
+        refreshAll();
+      }
+      return;
+    }
     AnchorRules.setOverridden(curPose, info.ruleType, unlockCustom.checked);
     refreshAll();
   };
-  AnchorRules.onChange(() => { renderLockToggle(); renderHandles(); renderStage(); renderPoseGrid(); saveRules(); });
+  AnchorRules.onChange(() => { renderLockToggle(); renderHandles(); renderStage(); renderPoseGrid(); saveRules(); markDirty(); });
 
   // ---- rules panel: one card per rule-governed type ----
   const rulesPanel = document.getElementById("rulesPanel");
@@ -843,6 +1729,50 @@
 
       rulesPanel.appendChild(card);
     }
+
+    // ---- nose & mouth: yaw-shift card ----
+    const chain = AnchorRules.getChainRules();
+    const singleCard = document.createElement("div"); singleCard.className = "rule-card";
+    const sh3 = document.createElement("h3"); sh3.textContent = "nose & mouth — yaw";
+    singleCard.appendChild(sh3);
+    // noseYawShift: at 0.25 and full profile (turn=±2) the nose's near edge
+    // lands flush with the midline — exclusively on the near side.
+    singleCard.appendChild(slider("nose yaw shift", 0, 0.5, 0.01, chain.noseYawShift,
+      (v) => AnchorRules.setChainRule({ noseYawShift: v })));
+    singleCard.appendChild(slider("mouth yaw shift", 0, 0.5, 0.01, chain.mouthYawShift,
+      (v) => AnchorRules.setChainRule({ mouthYawShift: v })));
+    rulesPanel.appendChild(singleCard);
+
+    // ---- vertical chain + ear-height card ----
+    const chainCard = document.createElement("div"); chainCard.className = "rule-card";
+    const ch3 = document.createElement("h3"); ch3.textContent = "vertical chain";
+    chainCard.appendChild(ch3);
+
+    const mkChk = (label, checked, onChange) => {
+      const row = document.createElement("label"); row.className = "chk";
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = checked;
+      cb.onchange = () => onChange(cb.checked);
+      row.append(cb, document.createTextNode(" " + label));
+      return row;
+    };
+
+    chainCard.appendChild(mkChk("eyes center at-or-below glabella", chain.eyesBelowGlabella,
+      (v) => AnchorRules.setChainRule({ eyesBelowGlabella: v })));
+    chainCard.appendChild(mkChk("brows above eyes", chain.browsAboveEyes,
+      (v) => AnchorRules.setChainRule({ browsAboveEyes: v })));
+    chainCard.appendChild(slider("brow gap (px)", 0, 10, 1, chain.browGap,
+      (v) => AnchorRules.setChainRule({ browGap: v })));
+    chainCard.appendChild(mkChk("nose top at-or-below glabella", chain.noseBelowGlabella,
+      (v) => AnchorRules.setChainRule({ noseBelowGlabella: v })));
+    chainCard.appendChild(mkChk("mouth top at-or-below nose bottom", chain.mouthBelowNose,
+      (v) => AnchorRules.setChainRule({ mouthBelowNose: v })));
+    chainCard.appendChild(mkChk("ears center at glabella line", chain.earsAtGlabella,
+      (v) => AnchorRules.setChainRule({ earsAtGlabella: v })));
+    chainCard.appendChild(mkChk("face Y shared across yaw (lock vertical per row)", chain.faceYLock,
+      (v) => AnchorRules.setChainRule({ faceYLock: v })));
+    chainCard.appendChild(mkChk("face width by yaw (64 / 85 / 102 px — centre / ¾ / profile)", chain.faceWidthByYaw,
+      (v) => AnchorRules.setChainRule({ faceWidthByYaw: v })));
+    rulesPanel.appendChild(chainCard);
   }
 
   // ---- AnchorRules persistence (own localStorage key, small payload) ----
@@ -862,7 +1792,8 @@
     clearTimeout(gridTimer);
     gridTimer=setTimeout(()=>{
       renderPoseGrid();
-      if (!Features.save()) flash(`autosave FAILED — ${Features.getLastSaveError()}`);
+      markDirty();
+      if (!Features.save()) flash(`localStorage backup failed — ${Features.getLastSaveError()}`);
     },150);
   }
   function refreshAll() {
@@ -871,9 +1802,45 @@
     featNameInput.value = Features.getDisplayName(curPose, curFeature);
   }
 
+  // Sync startup: load from localStorage as immediate fallback.
   Features.load();
   loadRules();
   refreshAll();
+  updateFileUI(); // init toolbar (no file handle yet)
+
+  // Async startup: try to restore the last opened file from IndexedDB.
+  // If the browser already granted permission (same session / recently active)
+  // the file reloads silently. Otherwise we show a "Reopen" nudge button.
+  (async () => {
+    if (!FSA_SUPPORTED) return;
+    let handle;
+    try { handle = await IDB.get('fileHandle'); } catch(e) { return; }
+    if (!handle) return;
+    try {
+      const perm = await handle.queryPermission({ mode: 'readwrite' });
+      if (perm === 'granted') {
+        await loadFromHandle(handle); // replaces localStorage state with file state
+      } else if (perm === 'prompt') {
+        // Show a nudge — can't request permission without a user gesture.
+        reopenBtn.textContent = `📂 Reopen "${handle.name}"`;
+        reopenBtn.style.display = '';
+        reopenBtn.onclick = async () => {
+          reopenBtn.style.display = 'none';
+          try {
+            const r = await handle.requestPermission({ mode: 'readwrite' });
+            if (r === 'granted') await loadFromHandle(handle);
+            else flash('permission denied — use Open… to reload');
+          } catch(e) { flash('reopen failed: ' + e.message); }
+        };
+      } else {
+        // 'denied' — stale handle, forget it
+        await IDB.del('fileHandle').catch(() => {});
+      }
+    } catch(e) {
+      console.warn('File restore failed:', e);
+      await IDB.del('fileHandle').catch(() => {});
+    }
+  })();
 })();
 </script>
 </body>

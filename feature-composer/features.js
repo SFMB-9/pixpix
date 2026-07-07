@@ -5,8 +5,7 @@
 //     slot index (0..4) or Palette.TRANSPARENT (255). No RGBA. Editing
 //     a palette slot recolors every pixel that references it, instantly,
 //     everywhere — that's the whole point.
-//   - anchors are CLAMPED so a feature's box can never leave the 128
-//     frame (pixel-perfect, always in-bounds).
+//   - anchors are CLAMPED so a feature's box can never leave the 128 px frame.
 //   - features have renameable DISPLAY NAMES (context-aware default,
 //     e.g. "Left Eye — 3/4 Right, Mid"), ids stay internal/stable.
 //   - real FILE persistence: exportFile()/importFile() write/read a
@@ -33,10 +32,11 @@ const Features = (() => {
 
   const TYPES = {
     background: { w: 128, h: 128, z: 0, defaults: ["main"], label: "Background", fixedAnchor: true },
-    hair:   { w: 100, h: 78, z: 5,  defaults: ["main"], label: "Hair" },
+    hair:       { w: 100, h: 78, z: 5,  defaults: ["main"], label: "Hair" },
+    hair_front: { w: 100, h: 78, z: 30, defaults: ["main"], label: "Hair (front)" },
     ear_l:  { w: 14,  h: 22, z: 8,  defaults: ["main"], label: "Ear" },
     ear_r:  { w: 14,  h: 22, z: 8,  defaults: ["main"], label: "Ear" },
-    face:   { w: 92,  h: 100,z: 10, defaults: ["main"], label: "Face" },
+    face:   { w: 64,  h: 100,z: 10, defaults: ["main"], label: "Face" },
     brow_l: { w: 22,  h: 10, z: 20, defaults: ["neutral","raised","angry"], label: "Brow" },
     brow_r: { w: 22,  h: 10, z: 20, defaults: ["neutral","raised","angry"], label: "Brow" },
     eye_l:  { w: 20,  h: 14, z: 21, defaults: ["open","half","closed"], label: "Eye" },
@@ -67,6 +67,9 @@ const Features = (() => {
 
   function defaultDisplayName(poseId, type) {
     const t = TYPES[type];
+    // fixedAnchor features (background) are shared across all poses — no
+    // pose context in the name, it would just be noise.
+    if (t.fixedAnchor) return t.label;
     const side = type.match(/_([lr])$/);
     const name = side ? `${SIDE[side[1]]} ${t.label}` : t.label;
     return `${name} — ${poseContext(poseId)}`;
@@ -74,7 +77,7 @@ const Features = (() => {
 
   const BASE_ANCHORS = {
     background:[0,0],
-    hair:[14,6], ear_l:[8,50], ear_r:[106,50], face:[18,18],
+    hair:[14,6], hair_front:[14,6], ear_l:[8,50], ear_r:[106,50], face:[18,18],
     brow_l:[34,44], brow_r:[72,44], eye_l:[32,54], eye_r:[76,54],
     nose:[55,56], mouth:[49,84],
   };
@@ -94,13 +97,33 @@ const Features = (() => {
     for (const name of defaults) v[name] = new Uint8Array(w * h).fill(T);
     return v;
   }
+  // Face X defaults: the face is horizontally centred at each yaw column,
+  // using the displayed width from the faceWidthByYaw rule (102/85/64/85/102
+  // for profile/quarter/center/quarter/profile). The canvas itself is 64 px;
+  // wider yaw poses are drawn by scaling up in the compositor.
+  //   anchor_x = round((FRAME - FACE_DISPLAY_W[col]) / 2)  [FRAME=128]
+  // These are also the stored defaults when the rule is OFF, so toggling the
+  // rule off leaves the face in roughly the right place.
+  const FACE_X_BY_COL = [13, 22, 32, 22, 13]; // profile, quarter, center, quarter, profile
+
   function freshSlot(type, poseId) {
     const { col, row } = POSE_XY[poseId];
     const isFixed = TYPES[type].fixedAnchor;
-    const yawShift = isFixed ? 0 : (col - 2) * 4;
     const pitchShift = isFixed ? 0 : (row - 1) * 3;
+    let anchorX, anchorY;
+    if (isFixed) {
+      anchorX = 0; anchorY = 0;
+    } else if (type === "face") {
+      // Proportional defaults: face shifts across the frame as yaw changes.
+      anchorX = FACE_X_BY_COL[col];
+      anchorY = BASE_ANCHORS.face[1] + pitchShift;
+    } else {
+      const yawShift = (col - 2) * 4;
+      anchorX = BASE_ANCHORS[type][0] + yawShift;
+      anchorY = BASE_ANCHORS[type][1] + pitchShift;
+    }
     return {
-      anchor: clampAnchor(type, [BASE_ANCHORS[type][0] + yawShift, BASE_ANCHORS[type][1] + pitchShift]),
+      anchor: clampAnchor(type, [anchorX, anchorY]),
       variants: freshVariants(type),
       active: TYPES[type].defaults[0],
       displayName: null, // null = use default (computed live); set = user override
@@ -120,11 +143,26 @@ const Features = (() => {
   // background is fixedAnchor=[0,0] anyway, so it's moot for background
   // specifically, but the sharing generalizes if that ever changes).
   let backgroundShared = true;
-  const SHARED_BG_VARIANT = "main";
+  // Re-establish shared Uint8Array references and active name across all 15
+  // poses for EVERY background variant (not just "main"). Called after
+  // deserialize, after addVariantAllPoses, and after undo/redo restores raw
+  // arrays — any time per-pose copies might have drifted from pose[0].
   function relinkSharedBackground() {
     if (!backgroundShared) return;
-    const master = poses[POSE_IDS[0]].background.variants[SHARED_BG_VARIANT];
-    for (const id of POSE_IDS) poses[id].background.variants[SHARED_BG_VARIANT] = master;
+    const master = poses[POSE_IDS[0]].background;
+    for (const id of POSE_IDS.slice(1)) {
+      const slot = poses[id].background;
+      // Point every variant to master's array reference
+      for (const name of Object.keys(master.variants)) {
+        slot.variants[name] = master.variants[name];
+      }
+      // Remove any stray variants that exist in slave but not master
+      for (const name of Object.keys(slot.variants)) {
+        if (!(name in master.variants)) delete slot.variants[name];
+      }
+      // Sync active variant name
+      slot.active = master.active;
+    }
   }
   relinkSharedBackground(); // wire the initial shared reference
 
@@ -134,13 +172,13 @@ const Features = (() => {
     if (backgroundShared) {
       relinkSharedBackground(); // re-share: everyone snaps back to pose[0]'s art
     }
-    // if turned OFF, each pose ALREADY has its own array reference from
-    // relinkSharedBackground() sharing the same object — forking means
-    // giving each pose its own COPY so future edits diverge independently
+    // if turned OFF, fork ALL variants so future edits diverge independently
     else {
       for (const id of POSE_IDS) {
-        poses[id].background.variants[SHARED_BG_VARIANT] =
-          poses[id].background.variants[SHARED_BG_VARIANT].slice();
+        const slot = poses[id].background;
+        const forked = {};
+        for (const [name, arr] of Object.entries(slot.variants)) forked[name] = arr.slice();
+        slot.variants = forked;
       }
     }
     emit(null, "background");
@@ -174,6 +212,79 @@ const Features = (() => {
     delete slot.variants[name];
     if (slot.active === name) slot.active = Object.keys(slot.variants)[0];
     emit(poseId, type);
+    return true;
+  }
+
+  // Return both sides' type ids for a bilateral feature, or null for singletons.
+  function getBilateralPair(type) {
+    const m = type.match(/^(eye|brow|ear)_(l|r)$/);
+    return m ? [`${m[1]}_l`, `${m[1]}_r`] : null;
+  }
+
+  // Add a variant across ALL 15 poses for this type (and its bilateral
+  // partner if applicable). Existing pixel data is preserved; new poses
+  // get a blank (transparent) pixel buffer for the new variant name.
+  // For background in shared mode: ONE Uint8Array is created and the same
+  // reference is stored in every pose, so painting in any pose updates all.
+  function addVariantAllPoses(type, name) {
+    const types = getBilateralPair(type) || [type];
+    let changed = false;
+    for (const t of types) {
+      const { w, h } = TYPES[t];
+      if (t === "background" && backgroundShared) {
+        // Shared background: one buffer, same reference in every pose
+        if (!poses[POSE_IDS[0]][t].variants[name]) {
+          const buf = new Uint8Array(w * h).fill(T);
+          for (const id of POSE_IDS) poses[id][t].variants[name] = buf;
+          changed = true;
+        }
+      } else {
+        for (const id of POSE_IDS) {
+          if (!poses[id][t].variants[name]) {
+            poses[id][t].variants[name] = new Uint8Array(w * h).fill(T);
+            changed = true;
+          }
+        }
+      }
+    }
+    if (changed) emit(null, null);
+    return changed;
+  }
+
+  // Set the active variant across ALL 15 poses for this type (and bilateral
+  // partner). Only switches poses that actually have that variant.
+  function setActiveVariantAllPoses(type, name) {
+    const types = getBilateralPair(type) || [type];
+    for (const t of types) {
+      for (const id of POSE_IDS) {
+        if (poses[id][t].variants[name]) poses[id][t].active = name;
+      }
+    }
+    emit(null, null);
+  }
+
+  // Remove a variant from ALL 15 poses for this type (and bilateral partner).
+  // Refuses if it's the last variant in any pose. Active is moved to first
+  // remaining variant wherever the removed one was active.
+  function removeVariantAllPoses(type, name) {
+    const types = getBilateralPair(type) || [type];
+    // Guard: refuse if removing would leave any pose with zero variants.
+    for (const t of types) {
+      for (const id of POSE_IDS) {
+        if (Object.keys(poses[id][t].variants).length <= 1) return false;
+      }
+    }
+    for (const t of types) {
+      for (const id of POSE_IDS) {
+        delete poses[id][t].variants[name];
+        if (poses[id][t].active === name)
+          poses[id][t].active = Object.keys(poses[id][t].variants)[0];
+      }
+      // For background in shared mode, relink so all poses agree on the new
+      // active name and don't hold a dead reference to the removed variant.
+      if (t === "background") relinkSharedBackground();
+    }
+    emit(null, null);
     return true;
   }
   function copyVariantFrom(srcPoseId, dstPoseId, type, name) {
@@ -212,13 +323,20 @@ const Features = (() => {
       out.poses[id] = {};
       for (const t of TYPE_IDS) {
         const slot = poses[id][t];
+        // Background in shared mode: all 15 poses share the same Uint8Arrays,
+        // so only serialize the pixel data for POSE_IDS[0]. Other poses store
+        // only anchor/active/displayName; on deserialize, relinkSharedBackground
+        // re-establishes the shared reference from pose[0].
+        const isBgSlave = t === "background" && backgroundShared && id !== POSE_IDS[0];
         const variants = {};
-        for (const [name, px] of Object.entries(slot.variants)) {
-          // Skip fully-blank variants entirely — most start untouched
-          // and this is the single biggest source of storage bloat.
-          // deserialize() re-creates them blank on load (see below).
-          if (isBlank(px)) continue;
-          variants[name] = toB64(px);
+        if (!isBgSlave) {
+          for (const [name, px] of Object.entries(slot.variants)) {
+            // Always save the ACTIVE variant even if blank — on load we need
+            // to know the name to restore slot.active correctly. Other blank
+            // variants can be skipped (deserialize re-creates them transparent).
+            if (isBlank(px) && name !== slot.active) continue;
+            variants[name] = toB64(px);
+          }
         }
         out.poses[id][t] = { anchor: slot.anchor, active: slot.active, displayName: slot.displayName, variants };
       }
@@ -237,8 +355,16 @@ const Features = (() => {
         const { w, h, defaults } = TYPES[t];
         const variants = {};
         for (const name of defaults) variants[name] = new Uint8Array(w * h).fill(T);
-        for (const [name, b64] of Object.entries(s.variants)) variants[name] = fromB64(b64);
-        poses[id][t] = { anchor: s.anchor, active: s.active, displayName: s.displayName || null, variants };
+        for (const [name, b64] of Object.entries(s.variants)) {
+          const loaded = fromB64(b64);
+          // Guard against canvas dimension changes (e.g. face.w 92→64): if
+          // the saved pixel array is the wrong length, discard it rather than
+          // corrupt the geometry.
+          if (loaded.length === w * h) variants[name] = loaded;
+          else console.warn(`Features.deserialize: ${t}/${name} size mismatch (${loaded.length} vs ${w*h}) — discarded`);
+        }
+        const activeKey = variants[s.active] ? s.active : Object.keys(variants)[0];
+        poses[id][t] = { anchor: s.anchor, active: activeKey, displayName: s.displayName || null, variants };
       }
     }
     if (backgroundShared) relinkSharedBackground(); // re-establish the single shared reference
@@ -282,6 +408,16 @@ const Features = (() => {
     } catch (e) { console.warn("Features.load failed", e); return false; }
   }
 
+  // ---- reset anchors to defaults (preserves pixel art, variants, display names) ----
+  function resetAnchors() {
+    for (const id of POSE_IDS) {
+      for (const t of TYPE_IDS) {
+        poses[id][t].anchor = freshSlot(t, id).anchor;
+      }
+    }
+    emit(null, null);
+  }
+
   // ---- real file persistence ----
   function exportFile(filename = "avatar.featureproject.json") {
     const blob = new Blob([JSON.stringify(serialize())], { type: "application/json" });
@@ -300,10 +436,12 @@ const Features = (() => {
   return {
     FRAME, TYPES, TYPE_IDS, LAYOUT, POSE_IDS, POSE_XY,
     getSlot, setAnchor, setActiveVariant, setVariantPixel,
-    addVariant, removeVariant, copyVariantFrom, copyAnchorFrom,
+    addVariant, removeVariant, addVariantAllPoses, removeVariantAllPoses, setActiveVariantAllPoses,
+    copyVariantFrom, copyAnchorFrom,
     getDisplayName, setDisplayName, defaultDisplayName,
     save, load, exportFile, importFile, onChange,
     serialize, deserialize, getLastSaveError,
-    isBackgroundShared, setBackgroundShared,
+    isBackgroundShared, setBackgroundShared, relinkSharedBackground,
+    resetAnchors,
   };
 })();
